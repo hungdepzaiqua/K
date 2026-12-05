@@ -241,7 +241,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   <li>
                     Lưu mã nguồn lên <strong className="text-white">GitHub</strong> → vào{' '}
                     <strong className="text-emerald-300">render.com</strong> chọn{' '}
-                    <strong className="text-white">New → Blueprint / Web Service (Free 0đ)</strong> để lấy link{' '}
+                    <strong className="text-white">New → Blueprint</strong> (nếu chọn Web Service thì nhớ đổi{' '}
+                    <strong className="text-amber-300">Language sang Node</strong>, Build:{' '}
+                    <code className="text-sky-300">npm install --include=dev &amp;&amp; npm run build</code>, Start:{' '}
+                    <code className="text-sky-300">npm start</code>) để lấy link{' '}
                     <code className="text-sky-300">https://...onrender.com</code>.
                   </li>
                   <li>
