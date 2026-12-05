@@ -86,3 +86,20 @@ test('mapAuthErrorMessage returns helpful Vietnamese message', () => {
   assert.match(mapAuthErrorMessage({ code: 'auth/operation-not-allowed' }), /Google/i);
   assert.match(mapAuthErrorMessage({ code: 'auth/unauthorized-domain' }), /Authorized domains/i);
 });
+
+test('sanitizeProgressForCloud and hydrateProgressFromCloud clamp and preserve pet awakening stars', () => {
+  const p = createInitialProgress(() => 0.3);
+  p.owned.shiba = { id: 'shiba', level: 4, shards: 7, awakening: 99 };
+  p.owned.bunny = { id: 'bunny', level: 2, shards: 1, awakening: 3 };
+
+  const sanitized = sanitizeProgressForCloud(p, 'uid_awaken');
+  assert.equal(sanitized.owned.shiba.awakening, 5);
+  assert.equal(sanitized.owned.bunny.awakening, 3);
+
+  const hydrated = hydrateProgressFromCloud(
+    sanitized as unknown as Record<string, unknown>,
+    createInitialProgress(() => 0.3)
+  );
+  assert.equal(hydrated.owned.shiba.awakening, 5);
+  assert.equal(hydrated.owned.bunny.awakening, 3);
+});

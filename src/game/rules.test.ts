@@ -2,18 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aggregateCardModifiers,
+  applyAwakenAnimal,
   applyLevelUpAnimal,
   applyMiniGameReward,
   buyAnimalFromShop,
   calculateDamage,
+  canAwakenAnimal,
   canLevelUpAnimal,
   claimDailyCheckIn,
   claimQuestReward,
   computeAnimalStats,
+  computeSquadPower,
+  computeSquadSynergies,
   computeStageClearRewards,
   craftPetBiscuit,
   createInitialProgress,
   drawRandomPowerCards,
+  MAX_AWAKENING,
   performCardGachaPull,
   performChiikawaEventPull,
   performGachaPull,
@@ -26,6 +31,8 @@ import {
   ANIMALS,
   CHIIKAWA_EVENT_PET_IDS,
   CHIIKAWA_EVENT_RATE,
+  DIFFICULTIES,
+  FACTIONS,
   LIMITED_EVENT_RATE,
   POWER_CARDS,
   STAGES,
@@ -285,4 +292,62 @@ test('recordEndlessProgress updates bestEndlessFloor, gold, kills, and record sp
   assert.equal(res.nextProgress.freeWheelSpins, p.freeWheelSpins + 1);
 });
 
+test('FACTIONS cover all 22 animals cleanly and Normal difficulty + Stage 1 are newbie-friendly', () => {
+  assert.equal(FACTIONS.length, 6);
+  const covered = new Set(FACTIONS.flatMap((f) => f.petIds));
+  assert.equal(covered.size, ANIMALS.length);
+  for (const pet of ANIMALS) {
+    assert.ok(covered.has(pet.id), `Missing ${pet.id} in FACTIONS`);
+    assert.ok(FACTIONS.some((f) => f.id === pet.factionId), `Invalid factionId on ${pet.id}`);
+  }
+
+  const normal = DIFFICULTIES[0];
+  assert.equal(normal.id, 'normal');
+  assert.ok(normal.enemyHpMult < 0.75, 'Normal difficulty should soften enemy HP for newbies');
+  assert.ok(normal.enemyAtkMult < 0.75, 'Normal difficulty should soften enemy ATK for newbies');
+
+  const stage1 = STAGES[0];
+  assert.equal(stage1.recommendedPower, 80);
+  const stage1FinalEnemies = stage1.waves[stage1.waves.length - 1].enemies;
+  assert.ok(stage1FinalEnemies.some((e) => e.monsterId === 'slime_king'));
+});
+
+test('computeSquadSynergies activates faction tier bonuses and Diverse Alliance bonus', () => {
+  // Starter squad: shiba (guardian) + bunny (forest) -> 2 distinct factions = Hòa Hợp Đa Hệ
+  const starterSyn = computeSquadSynergies(['shiba', 'bunny']);
+  assert.ok(starterSyn.activeSynergies.some((s) => s.id === 'diverse' && s.tier === 1));
+  assert.equal(starterSyn.atkPct, 0.08);
+  assert.equal(starterSyn.hpPct, 0.08);
+
+  // Chiikawa full trio + 1 Celestial
+  const comboSyn = computeSquadSynergies(['chiikawa', 'hachiware', 'usagi', 'celestial_dragon']);
+  assert.ok(comboSyn.activeSynergies.some((s) => s.id === 'chiikawa' && s.tier === 2));
+  assert.ok(comboSyn.activeSynergies.some((s) => s.id === 'celestial' && s.tier === 1));
+  assert.ok(comboSyn.goldPct >= 0.25);
+  assert.ok(comboSyn.atkPct >= 0.45);
+});
+
+test('Pet Awakening ★1-★5 consumes shards and gold, boosts stats and squad power, and caps at MAX_AWAKENING', () => {
+  const p = createInitialProgress(() => 0.5);
+  p.gold = 2500;
+  p.owned.shiba = { id: 'shiba', level: 2, shards: 50, awakening: 0 };
+
+  const powerBefore = computeSquadPower(p);
+  const check1 = canAwakenAnimal(p, 'shiba');
+  assert.equal(check1.ok, true);
+  assert.equal(check1.currentStars, 0);
+
+  let next = applyAwakenAnimal(p, 'shiba');
+  assert.equal(next.owned.shiba.awakening, 1);
+  assert.equal(next.gold, 2500 - check1.goldCost);
+  assert.equal(next.owned.shiba.shards, 50 - check1.shardCost);
+  assert.ok(computeSquadPower(next) > powerBefore);
+
+  for (let i = 0; i < MAX_AWAKENING; i++) {
+    next = applyAwakenAnimal(next, 'shiba');
+  }
+  assert.equal(next.owned.shiba.awakening, MAX_AWAKENING);
+  const maxed = canAwakenAnimal(next, 'shiba');
+  assert.equal(maxed.ok, false);
+});
 

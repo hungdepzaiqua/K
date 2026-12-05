@@ -21,6 +21,7 @@ import {
   computeClubBossMaxHp,
   computeClubMemberMaxHp,
   computeEffectiveBossDamage,
+  pruneDisconnectedClubMembers,
 } from './src/game/clubRaidLogic.ts';
 import {
   MINIGAME_ARENA_H,
@@ -120,7 +121,7 @@ function persistStateNow() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const allClubs = Array.from(rooms.values());
     const thucung = allClubs.find((r) => r.state.code === 'THUCUNG');
-    const others = allClubs.filter((r) => r.state.code !== 'THUCUNG').slice(-59);
+    const others = allClubs.filter((r) => r.state.code !== 'THUCUNG').slice(-99);
     const orderedClubs = thucung ? [thucung, ...others] : others;
     const snapshot: PersistedServerState = {
       clubs: orderedClubs.map((r) => ({
@@ -246,7 +247,24 @@ function pushChat(
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
+    const beforeCount = room.state.members.length;
+    if (beforeCount > 0) {
+      const pruned = pruneDisconnectedClubMembers(room.state.members, now);
+      if (pruned.length !== beforeCount) {
+        room.state.members = pruned;
+        if (room.state.members.length === 0) {
+          room.state.status = 'lobby';
+        }
+        broadcastRoom(room);
+      }
+    }
+
     if (room.state.status !== 'raiding') continue;
+    // Pause raid simulation while all sockets are temporarily reconnecting (tab switch / reload / mobile hiccup)
+    if (room.sockets.size === 0) {
+      room.lastTickAt = now;
+      continue;
+    }
     const dt = Math.min(1, (now - room.lastTickAt) / 1000);
     room.lastTickAt = now;
 
@@ -918,20 +936,24 @@ async function startServer() {
       if (currentSocket === ws) {
         room.sockets.delete(joinedPlayerId);
       }
-      room.state.members = room.state.members.filter((m) => m.playerId !== joinedPlayerId);
 
-      if (leaving && forceLeave) {
-        pushChat(room, 'Hệ Thống Club', leaving.avatarId, `${leaving.name} đã rời khỏi phòng.`, true);
+      if (forceLeave) {
+        room.state.members = room.state.members.filter((m) => m.playerId !== joinedPlayerId);
+        if (leaving) {
+          pushChat(room, 'Hệ Thống Club', leaving.avatarId, `${leaving.name} đã rời khỏi phòng.`, true);
+        }
+        if (room.state.members.length > 0 && !room.state.members.some((m) => m.isHost)) {
+          room.state.members[0].isHost = true;
+        }
+        if (room.state.members.length === 0) {
+          room.state.status = 'lobby';
+        }
+      } else if (leaving) {
+        // Keep member in the Club during temporary disconnect / tab switch / page reload
+        leaving.online = false;
+        leaving.disconnectedAt = Date.now();
       }
 
-      if (room.state.members.length > 0 && !room.state.members.some((m) => m.isHost)) {
-        room.state.members[0].isHost = true;
-      }
-
-      // Keep all created clubs persisted! Only reset raid status to lobby when empty.
-      if (room.state.members.length === 0) {
-        room.state.status = 'lobby';
-      }
       broadcastRoom(room);
       joinedCode = null;
       joinedPlayerId = null;
@@ -947,40 +969,61 @@ async function startServer() {
 
       const type = String(msg.type ?? '');
 
+      if (type === 'club:ping') {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'club:pong', ts: Date.now() }));
+        }
+        return;
+      }
+
       if (type === 'club:join' || type === 'club:create') {
-        cleanupPlayer(false);
         const rawCode = String(msg.code ?? 'THUCUNG')
           .toUpperCase()
           .replace(/[^A-Z0-9]/g, '')
           .slice(0, 10);
         const code = rawCode || 'THUCUNG';
-        const clubName = String(msg.clubName ?? `Club ${code}`).trim().slice(0, 32) || `Club ${code}`;
         const playerId = String(msg.playerId ?? `p-${Math.random().toString(36).slice(2, 8)}`);
+
+        if (joinedCode && (joinedCode !== code || joinedPlayerId !== playerId)) {
+          cleanupPlayer(false);
+        } else {
+          joinedCode = null;
+          joinedPlayerId = null;
+        }
+
+        const clubName = String(msg.clubName ?? `Club ${code}`).trim().slice(0, 32) || `Club ${code}`;
         const playerName = String(msg.playerName ?? 'Người Chơi').slice(0, 24);
         const avatarId = String(msg.avatarId ?? 'shiba');
         const squadIds = Array.isArray(msg.squadIds) ? msg.squadIds.map(String).slice(0, 5) : ['shiba', 'bunny'];
         const power = Math.max(100, Math.min(50000, Number(msg.power ?? 250)));
+        const tierHintRaw = Number(msg.bossTier);
+        const tierHint: 1 | 2 | 3 | 4 =
+          tierHintRaw === 2 || tierHintRaw === 3 || tierHintRaw === 4 ? tierHintRaw : 1;
 
         let room = rooms.get(code);
         if (!room) {
-          room = createClubRoom(code, clubName);
+          room = createClubRoom(code, clubName, tierHint);
           persistStateNow();
         }
 
         const maxHp = computeClubMemberMaxHp(power);
         const existingIdx = room.state.members.findIndex((m) => m.playerId === playerId);
         const existingMember = existingIdx >= 0 ? room.state.members[existingIdx] : null;
+        const keepCombatStats =
+          Boolean(existingMember) && room.state.status !== 'lobby';
         const member: ClubMember = {
           playerId,
           name: playerName,
           avatarId,
           squadIds,
           power,
-          damageDealt: existingMember && room.state.status === 'raiding' ? existingMember.damageDealt : 0,
-          hp: existingMember && room.state.status === 'raiding' ? Math.min(maxHp, existingMember.hp) : maxHp,
+          damageDealt: keepCombatStats && existingMember ? existingMember.damageDealt : 0,
+          hp: keepCombatStats && existingMember ? Math.min(maxHp, existingMember.hp) : maxHp,
           maxHp,
-          shield: existingMember && room.state.status === 'raiding' ? existingMember.shield : 0,
+          shield: keepCombatStats && existingMember ? existingMember.shield : 0,
           isHost: existingMember ? existingMember.isHost : room.state.members.length === 0,
+          online: true,
+          disconnectedAt: undefined,
         };
 
         if (existingIdx >= 0) {
@@ -997,6 +1040,7 @@ async function startServer() {
         }
 
         room.sockets.set(playerId, ws);
+        room.lastTickAt = Date.now();
         joinedCode = code;
         joinedPlayerId = playerId;
         broadcastRoom(room);
@@ -1099,7 +1143,17 @@ async function startServer() {
       }
 
       if (type === 'raid:cast_skill' && room.state.status === 'raiding') {
-        if (member.hp <= 0) return;
+        if (member.hp <= 0) {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(
+              JSON.stringify({
+                type: 'club:toast',
+                text: 'Bạn đã gục trong trận này, hãy chờ đồng đội hạ Boss hoặc chơi lại ván mới!',
+              })
+            );
+          }
+          return;
+        }
         const skillName = String(msg.skillName ?? 'Tuyệt Chiêu').slice(0, 28);
         const role = String(msg.role ?? 'dps');
 

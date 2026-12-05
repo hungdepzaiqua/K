@@ -73,6 +73,8 @@ export interface ClubMember {
   maxHp: number;
   shield: number;
   isHost: boolean;
+  online?: boolean;
+  disconnectedAt?: number;
 }
 
 export interface ClubChatMessage {

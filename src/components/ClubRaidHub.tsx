@@ -38,6 +38,7 @@ const ACTIVE_CLUB_STORAGE_KEY = 'pixel_critter_active_club';
 interface SavedActiveClub {
   code: string;
   name?: string;
+  bossTier?: 1 | 2 | 3 | 4;
 }
 
 function getOrCreateClientId(): string {
@@ -58,9 +59,11 @@ function loadSavedActiveClub(): SavedActiveClub | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<SavedActiveClub>;
     if (parsed?.code && typeof parsed.code === 'string') {
+      const bt = parsed.bossTier;
       return {
         code: parsed.code.trim().toUpperCase(),
         name: typeof parsed.name === 'string' ? parsed.name : undefined,
+        bossTier: bt === 1 || bt === 2 || bt === 3 || bt === 4 ? bt : undefined,
       };
     }
   } catch {
@@ -69,12 +72,17 @@ function loadSavedActiveClub(): SavedActiveClub | null {
   return null;
 }
 
-function saveActiveClub(code: string, name?: string) {
+function saveActiveClub(code: string, name?: string, bossTier?: 1 | 2 | 3 | 4) {
   if (typeof window === 'undefined') return;
   try {
+    const prev = loadSavedActiveClub();
     window.localStorage.setItem(
       ACTIVE_CLUB_STORAGE_KEY,
-      JSON.stringify({ code: code.trim().toUpperCase(), name })
+      JSON.stringify({
+        code: code.trim().toUpperCase(),
+        name: name ?? prev?.name,
+        bossTier: bossTier ?? prev?.bossTier,
+      })
     );
   } catch {
     // Ignore storage quota errors
@@ -107,6 +115,10 @@ export function ClubRaidHub({
   const [clubNameInput, setClubNameInput] = useState('Biệt Đội Thú Cưng Vui Vẻ');
   const [publicClubs, setPublicClubs] = useState<PublicClubSummary[]>([]);
   const [room, setRoom] = useState<ClubRoomState | null>(null);
+  const [reconnectingClub, setReconnectingClub] = useState<SavedActiveClub | null>(() => {
+    if (initialClubCode) return { code: initialClubCode.trim().toUpperCase() };
+    return loadSavedActiveClub();
+  });
   const [chatInput, setChatInput] = useState('');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [cooldowns, setCooldowns] = useState<Record<number, number>>({});
@@ -115,10 +127,13 @@ export function ClubRaidHub({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const roomRef = useRef<ClubRoomState | null>(null);
   roomRef.current = room;
+  const cooldownsRef = useRef<Record<number, number>>(cooldowns);
+  cooldownsRef.current = cooldowns;
   const rewardClaimedRef = useRef<string | null>(null);
   const shouldStayRef = useRef<boolean>(false);
   const activeTargetRef = useRef<SavedActiveClub | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const pingIntervalRef = useRef<number | null>(null);
   const progressRef = useRef(progress);
   progressRef.current = progress;
   const nameInputRef = useRef(nameInput);
@@ -127,6 +142,8 @@ export function ClubRaidHub({
   clubNameInputRef.current = clubNameInput;
   const onUpdatePlayerNameRef = useRef(onUpdatePlayerName);
   onUpdatePlayerNameRef.current = onUpdatePlayerName;
+  const onRaidVictoryRewardRef = useRef(onRaidVictoryReward);
+  onRaidVictoryRewardRef.current = onRaidVictoryReward;
 
   const squadPower = computeSquadPower(progress);
 
@@ -166,12 +183,12 @@ export function ClubRaidHub({
         rewardClaimedRef.current = sig;
         const boss = RAID_BOSSES.find((b) => b.tier === room.bossTier) ?? RAID_BOSSES[0];
         audioEngine.playSfx('victory');
-        onRaidVictoryReward(boss.rewardGold);
+        onRaidVictoryRewardRef.current(boss.rewardGold);
       }
     } else if (room.status === 'raiding' || room.status === 'lobby') {
       rewardClaimedRef.current = null;
     }
-  }, [onRaidVictoryReward, room]);
+  }, [room?.status, room?.code, room?.bossTier, room?.bossMaxHp]);
 
   // Tick local skill cooldowns at 10Hz
   useEffect(() => {
@@ -195,14 +212,21 @@ export function ClubRaidHub({
   }, [room?.status]);
 
   const connectAndJoin = useCallback(
-    (targetCode: string, customClubName?: string, silent = false) => {
+    (targetCode: string, customClubName?: string, silent = false, bossTierHint?: 1 | 2 | 3 | 4) => {
       if (!silent) {
         audioEngine.unlock();
         audioEngine.playSfx('click');
       }
 
       const normalizedCode = targetCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'THUCUNG';
-      const chosenClubName = customClubName?.trim() || clubNameInputRef.current.trim() || `Club ${normalizedCode}`;
+      const savedPrev = loadSavedActiveClub();
+      const chosenClubName =
+        customClubName?.trim() ||
+        (savedPrev?.code === normalizedCode ? savedPrev.name : undefined) ||
+        clubNameInputRef.current.trim() ||
+        `Club ${normalizedCode}`;
+      const chosenBossTier =
+        bossTierHint ?? (savedPrev?.code === normalizedCode ? savedPrev.bossTier : undefined);
       const curProgress = progressRef.current;
       const cleanName = nameInputRef.current.trim() || curProgress.playerName;
       if (cleanName !== curProgress.playerName) {
@@ -213,10 +237,16 @@ export function ClubRaidHub({
         window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
       }
+      if (pingIntervalRef.current !== null) {
+        window.clearInterval(pingIntervalRef.current);
+        pingIntervalRef.current = null;
+      }
 
       shouldStayRef.current = true;
-      activeTargetRef.current = { code: normalizedCode, name: chosenClubName };
-      saveActiveClub(normalizedCode, chosenClubName);
+      const targetInfo: SavedActiveClub = { code: normalizedCode, name: chosenClubName, bossTier: chosenBossTier };
+      activeTargetRef.current = targetInfo;
+      setReconnectingClub(targetInfo);
+      saveActiveClub(normalizedCode, chosenClubName, chosenBossTier);
 
       const prevWs = wsRef.current;
       if (prevWs) {
@@ -235,6 +265,7 @@ export function ClubRaidHub({
             type: 'club:join',
             code: normalizedCode,
             clubName: chosenClubName,
+            bossTier: chosenBossTier,
             playerId,
             playerName: cleanName,
             avatarId: curProgress.squad[0] ?? 'shiba',
@@ -242,26 +273,47 @@ export function ClubRaidHub({
             power: computeSquadPower(curProgress),
           })
         );
+
+        pingIntervalRef.current = window.setInterval(() => {
+          if (wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'club:ping' }));
+          }
+        }, 15000);
       };
 
       ws.onmessage = (ev) => {
         if (wsRef.current !== ws) return;
         try {
-          const msg = JSON.parse(ev.data) as { type: string; state?: ClubRoomState };
+          const msg = JSON.parse(ev.data) as { type: string; state?: ClubRoomState; text?: string };
           if (msg.type === 'room:state' && msg.state) {
             setRoom(msg.state);
-            saveActiveClub(msg.state.code, msg.state.name);
-            activeTargetRef.current = { code: msg.state.code, name: msg.state.name };
+            setReconnectingClub(null);
+            saveActiveClub(msg.state.code, msg.state.name, msg.state.bossTier);
+            activeTargetRef.current = {
+              code: msg.state.code,
+              name: msg.state.name,
+              bossTier: msg.state.bossTier,
+            };
             setStatusNote((prev) =>
               prev === 'Đang kết nối lại phòng Club...' ? null : prev
             );
+          } else if (msg.type === 'club:toast' && msg.text) {
+            setStatusNote(msg.text);
           }
         } catch {
           // Ignore malformed packets
         }
       };
 
+      ws.onerror = () => {
+        // Error will flow into onclose reconnect cleanly
+      };
+
       ws.onclose = () => {
+        if (pingIntervalRef.current !== null) {
+          window.clearInterval(pingIntervalRef.current);
+          pingIntervalRef.current = null;
+        }
         if (wsRef.current !== ws) return;
         wsRef.current = null;
         if (shouldStayRef.current && activeTargetRef.current) {
@@ -270,7 +322,7 @@ export function ClubRaidHub({
           reconnectTimerRef.current = window.setTimeout(() => {
             reconnectTimerRef.current = null;
             if (shouldStayRef.current) {
-              connectAndJoin(target.code, target.name, true);
+              connectAndJoin(target.code, target.name, true, target.bossTier);
             }
           }, 1200);
         }
@@ -295,10 +347,29 @@ export function ClubRaidHub({
       const saved = loadSavedActiveClub();
       if (saved) {
         autoJoinedRef.current = saved.code;
-        connectAndJoin(saved.code, saved.name, true);
+        connectAndJoin(saved.code, saved.name, true, saved.bossTier);
       }
     }
   }, [initialClubCode, connectAndJoin, onConsumeClubCode]);
+
+  // Reconnect automatically when browser tab becomes visible again or network returns on mobile
+  useEffect(() => {
+    const checkAndReconnect = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!shouldStayRef.current || !activeTargetRef.current) return;
+      const ws = wsRef.current;
+      if (!ws || (ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING)) {
+        const target = activeTargetRef.current;
+        connectAndJoin(target.code, target.name, true, target.bossTier);
+      }
+    };
+    document.addEventListener('visibilitychange', checkAndReconnect);
+    window.addEventListener('online', checkAndReconnect);
+    return () => {
+      document.removeEventListener('visibilitychange', checkAndReconnect);
+      window.removeEventListener('online', checkAndReconnect);
+    };
+  }, [connectAndJoin]);
 
   // Cleanup WebSocket on unmount without clearing saved active club so returning stays in room
   useEffect(() => {
@@ -307,6 +378,10 @@ export function ClubRaidHub({
       if (reconnectTimerRef.current !== null) {
         window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
+      }
+      if (pingIntervalRef.current !== null) {
+        window.clearInterval(pingIntervalRef.current);
+        pingIntervalRef.current = null;
       }
       const ws = wsRef.current;
       wsRef.current = null;
@@ -326,10 +401,15 @@ export function ClubRaidHub({
     audioEngine.playSfx('click');
     shouldStayRef.current = false;
     activeTargetRef.current = null;
+    setReconnectingClub(null);
     clearSavedActiveClub();
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
+    }
+    if (pingIntervalRef.current !== null) {
+      window.clearInterval(pingIntervalRef.current);
+      pingIntervalRef.current = null;
     }
     sendWs({ type: 'club:leave' });
     const ws = wsRef.current;
@@ -346,13 +426,19 @@ export function ClubRaidHub({
     (slotIdx: number) => {
       const currentRoom = roomRef.current;
       if (!currentRoom || currentRoom.status !== 'raiding') return;
+      const selfMember = currentRoom.members.find((m) => m.playerId === playerId);
+      if (selfMember && selfMember.hp <= 0) {
+        setStatusNote('Bạn đã gục trong trận này, hãy chờ đồng đội hoặc chơi lại ván mới!');
+        return;
+      }
       const animalId = progress.squad[slotIdx];
       if (!animalId) return;
-      if ((cooldowns[slotIdx] ?? 0) > 0) return;
+      if ((cooldownsRef.current[slotIdx] ?? 0) > 0) return;
 
       const def = getAnimalDef(animalId);
       const lv = progress.owned[animalId]?.level ?? 1;
-      const stats = computeAnimalStats(def, lv, progress.petBiscuitLevel ?? 0);
+      const awaken = progress.owned[animalId]?.awakening ?? 0;
+      const stats = computeAnimalStats(def, lv, progress.petBiscuitLevel ?? 0, awaken);
 
       setCooldowns((prev) => ({ ...prev, [slotIdx]: stats.skillCooldown }));
 
@@ -367,7 +453,7 @@ export function ClubRaidHub({
         role: def.role,
       });
     },
-    [cooldowns, progress.owned, progress.petBiscuitLevel, progress.squad, sendWs]
+    [playerId, progress.owned, progress.petBiscuitLevel, progress.squad, sendWs]
   );
 
   // Hotkeys 1-5 during active Co-op Raid
@@ -591,12 +677,23 @@ export function ClubRaidHub({
           ctx.fillRect(barX, barY + 4, shieldW, 2);
         }
 
-        // Draw up to 3 animals per member
+        // Draw up to 3 animals per member with elemental aura rings
         ctx.save();
         if (!isAlive) ctx.globalAlpha = 0.4;
+        else if (m.online === false) ctx.globalAlpha = 0.72;
         m.squadIds.slice(0, 3).forEach((aid, aIdx) => {
+          const petDef = getAnimalDef(aid);
           const ax = baseX + aIdx * 34;
           const ay = baseY + (aIdx % 2) * 14 + (isAlive ? Math.sin(t * 5 + aIdx + mIdx) * 3 : 4);
+          if (isAlive) {
+            ctx.strokeStyle = petDef.accentColor;
+            ctx.globalAlpha = m.online === false ? 0.35 : 0.65;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(ax, ay + 18, 16, 6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = m.online === false ? 0.72 : 1;
+          }
           const spr = getPixelSpriteCanvas(aid, isAlive ? frame : 0, 3, false);
           if (spr) {
             ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -616,13 +713,27 @@ export function ClubRaidHub({
           ctx.fillRect(baseX - 16, baseY - 22, 92, 46);
         }
 
-        // Player projectile beam during raid (only if alive)
+        // Stylized pet projectile beam + impact sparks during raid
         if (cur.status === 'raiding' && isAlive) {
-          const prog = (t * 1.4 + mIdx * 0.35) % 1;
-          const px = baseX + 40 + (bossX - baseX - 80) * prog;
-          const py = baseY + (bossY - baseY) * prog;
-          ctx.fillStyle = m.playerId === playerId ? '#fbbf24' : '#38bdf8';
-          ctx.fillRect(Math.round(px) - 4, Math.round(py) - 4, 9, 9);
+          const leadPet = getAnimalDef(m.squadIds[0] ?? 'shiba');
+          const prog = (t * 1.65 + mIdx * 0.33) % 1;
+          const px = baseX + 42 + (bossX - baseX - 82) * prog;
+          const py = baseY + (bossY - baseY) * prog - Math.sin(prog * Math.PI) * 12;
+          ctx.fillStyle = leadPet.accentColor;
+          ctx.globalAlpha = 0.35;
+          ctx.fillRect(Math.round(px - 14), Math.round(py) - 2, 16, 4);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(Math.round(px) - 5, Math.round(py) - 5, 11, 11);
+          ctx.fillStyle = leadPet.accentColor;
+          ctx.fillRect(Math.round(px) - 3, Math.round(py) - 3, 7, 7);
+          if (prog > 0.9) {
+            ctx.strokeStyle = leadPet.accentColor;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(bossX - 24, bossY, (prog - 0.9) * 260, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         }
       });
 
@@ -696,6 +807,38 @@ export function ClubRaidHub({
     setStatusNote(`Đã sao chép link mời Club: ${url}`);
     window.setTimeout(() => setStatusNote(null), 3000);
   };
+
+  // VIEW 0: RECONNECTING OVERLAY (prevents empty directory flash on F5 / tab switch)
+  if (!room && reconnectingClub) {
+    return (
+      <section className="pixel-panel rounded-xl p-8 text-center space-y-4 max-w-lg mx-auto my-8" data-testid="club-reconnecting">
+        <RefreshCw className="w-8 h-8 text-amber-300 animate-spin mx-auto" />
+        <h2 className="font-display text-xl font-bold text-white">
+          Đang kết nối lại Club [{reconnectingClub.code}]...
+        </h2>
+        <p className="text-sm text-slate-300">
+          {reconnectingClub.name ? `Phòng: ${reconnectingClub.name}. ` : ''}
+          Hệ thống đang giữ chỗ cho bạn trong phòng Club.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => connectAndJoin(reconnectingClub.code, reconnectingClub.name, true, reconnectingClub.bossTier)}
+            className="pixel-btn px-4 py-2 rounded-lg bg-amber-500 text-slate-950 font-display font-bold text-xs cursor-pointer"
+          >
+            Thử Kết Nối Lại Ngay
+          </button>
+          <button
+            type="button"
+            onClick={handleLeaveClub}
+            className="pixel-btn px-4 py-2 rounded-lg bg-slate-800 border border-slate-600 text-slate-200 font-display font-semibold text-xs cursor-pointer"
+          >
+            Rời Club & Về Danh Sách
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   // VIEW 1: CLUB DIRECTORY / JOIN OR CREATE
   if (!room) {
@@ -930,12 +1073,17 @@ export function ClubRaidHub({
                   key={m.playerId}
                   className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-900 border border-slate-700"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <PixelSpriteImg spriteId={m.avatarId} alt={m.name} size={32} />
-                    <div>
-                      <div className="text-xs font-bold text-white flex items-center gap-1">
-                        {m.name}
-                        {m.isHost && <Crown className="w-3 h-3 text-amber-400" />}
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white flex items-center gap-1 flex-wrap">
+                        <span className="truncate">{m.name}</span>
+                        {m.isHost && <Crown className="w-3 h-3 text-amber-400 shrink-0" />}
+                        {m.online === false && (
+                          <span className="text-[10px] font-mono-num text-amber-300 bg-amber-950/80 border border-amber-500/40 px-1.5 py-0.5 rounded">
+                            Đang kết nối lại
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] font-mono-num text-emerald-300">
                         Lực chiến {m.power}
@@ -1140,9 +1288,14 @@ export function ClubRaidHub({
                       data-testid={m.playerId === playerId ? 'self-raid-member' : `raid-member-${idx}`}
                       className="p-2.5 rounded-lg bg-slate-900 border border-slate-700 space-y-1.5"
                     >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white truncate">{m.name}</span>
-                        <span className="font-mono-num text-amber-300 font-bold">
+                      <div className="flex items-center justify-between text-xs gap-1">
+                        <span className="font-bold text-white truncate flex items-center gap-1">
+                          {m.name}
+                          {m.online === false && (
+                            <span className="text-[10px] text-amber-300 font-mono-num">(Chờ)</span>
+                          )}
+                        </span>
+                        <span className="font-mono-num text-amber-300 font-bold shrink-0">
                           {m.damageDealt} DMG
                         </span>
                       </div>

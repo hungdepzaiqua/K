@@ -85,6 +85,45 @@
           "timestamp": 1796403533535
         }
       ]
+    },
+    {
+      "code": "TESTCLUB",
+      "name": "CLB Săn Boss Test",
+      "bossTier": 1,
+      "chat": [
+        {
+          "id": "sys-1796464064089",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "capybara",
+          "text": "Chào mừng đến với Club \"CLB Săn Boss Test\" (Mã: TESTCLUB)! Mời bạn bè vào cùng săn Boss nhé.",
+          "isSystem": true,
+          "timestamp": 1796464064089
+        },
+        {
+          "id": "1796464064089-pgzgx",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Chỉ Huy #801 đã tham gia Club!",
+          "isSystem": true,
+          "timestamp": 1796464064089
+        },
+        {
+          "id": "1796464066451-dqur6",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "slime",
+          "text": "Bắt đầu săn Boss Vua Slime Khổng Lồ (Giáp 30%)! Bấm [1]-[5] phá giáp, khiên & hồi máu!",
+          "isSystem": true,
+          "timestamp": 1796464066451
+        },
+        {
+          "id": "1796464069157-8yoog",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Chỉ Huy #801 đã rời khỏi phòng.",
+          "isSystem": true,
+          "timestamp": 1796464069157
+        }
+      ]
     }
   ],
   "worldChat": [
@@ -107,6 +146,66 @@
       "clubBossKills": 2,
       "totalKills": 63,
       "updatedAt": 1796459463080
+    },
+    {
+      "playerId": "guest-pqyj2y3a",
+      "playerName": "Chỉ Huy #467",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796463909460
+    },
+    {
+      "playerId": "guest-ksl3s8s2",
+      "playerName": "Chỉ Huy #118",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796463934501
+    },
+    {
+      "playerId": "guest-gds3jb6c",
+      "playerName": "Chỉ Huy #801",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796464071049
+    },
+    {
+      "playerId": "guest-aa1y6ohd",
+      "playerName": "Chỉ Huy #743",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796464160896
+    },
+    {
+      "playerId": "guest-2e418745",
+      "playerName": "Chỉ Huy #449",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796464247306
+    },
+    {
+      "playerId": "guest-62omtust",
+      "playerName": "Chỉ Huy #957",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796464290091
     },
     {
       "playerId": "guest-9r259oe9",

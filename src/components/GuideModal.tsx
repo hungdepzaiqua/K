@@ -18,26 +18,26 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
     {
       icon: Swords,
       color: 'text-emerald-400',
-      title: '2. Chiến Đấu & Bấm Tuyệt Chiêu Riêng (Hồi Chiêu Độc Lập)',
-      desc: 'Trong màn chơi, thú cưng tự động tấn công và di chuyển. Mỗi con có 1 Tuyệt Chiêu riêng (khiên, hồi máu, buff tốc đánh, giảm giáp, làm choáng, thiên thạch...) và đồng hồ hồi chiêu riêng. Nhấn ô chiêu hoặc phím 1–5 khi hồi chiêu xong!',
+      title: '2. Tuyệt Chiêu [1–5] & Phép Bổ Trợ Chỉ Huy [Q / E]',
+      desc: 'Thú cưng tự động di chuyển & tấn công. Nhấn 1–5 để tung Tuyệt Chiêu riêng mỗi thú, và nhấn [Q] Cổ Vũ (hồi máu + tăng công) hoặc [E] Sao Băng Chi Viện (dội mưa sao băng toàn màn hình) khi nguy cấp!',
     },
     {
       icon: Layers,
       color: 'text-sky-400',
-      title: '3. Mở Khóa Thẻ Bài & Khóa Chống Bấm Nhầm',
-      desc: 'Chỉ Thẻ Bài đã mở khóa (từ vượt ải hoặc Gacha Thẻ) mới xuất hiện khi rút thẻ giữa mỗi đợt. Bảng thẻ có khóa an toàn 0.85 giây — chạm chọn thẻ rồi nhấn Xác Nhận Chọn Thẻ!',
+      title: '3. Phe Thú Cưng, Thức Tỉnh Sao ★1–★5 & Thẻ Bài',
+      desc: 'Vào Thư Mục bấm vào từng Phe để xem tranh minh họa đẹp mắt & hiệu ứng cộng hưởng. Trong Đội Hình, dùng Mảnh để Thức Tỉnh ★1–★5 tăng vượt bậc chỉ số. Bảng rút thẻ có khóa 0.85s chống bấm nhầm!',
     },
     {
       icon: Coins,
       color: 'text-yellow-300',
-      title: '4. 12 Màn Cốt Truyện, 4 Độ Khó, Club & Mini-Game 1–4 Người',
-      desc: 'Tùy chỉnh 4 cấp độ khó (Thường -> Địa Ngục) để tăng sức mạnh Boss và tiền thưởng, leo Tháp Vô Tận, săn Boss Club Co-op cứng cáp, tra cứu Thư Mục Đã có / Chưa có và thi đấu Mini-Game Hứng Sao 1–4 người!',
+      title: '4. 12 Màn Dễ Tiếp Cận, Club Bền Bỉ & Mini-Game 1–4 Người',
+      desc: 'Độ khó Thường đã cân bằng cho người mới dễ dàng vượt ải 1–3! Phòng Club giữ chỗ tự động 3 phút khi chuyển tab hoặc tải lại trang để không bị văng ra giữa chừng.',
     },
     {
       icon: ShieldAlert,
       color: 'text-rose-400',
-      title: '5. Mẹo Sắp Xếp Đội Hình (Tối Đa 5 Thú)',
-      desc: 'Kết hợp Đỡ Đòn (Shiba, Rùa Đá, Cá Nóc, Gấu Trúc Kungfu, Hachiware), Hồi Máu (Ếch Xanh, Cá Chép, Capybara, Chiikawa), Khống Chế (Mèo Độc, Bạch Tuộc, Cánh Cụt) và Sát Thủ/Pháp Sư (Thỏ, Cáo, Hồ Ly, Usagi).',
+      title: '5. Mẹo Sắp Xếp Đội Hình & Cộng Hưởng Phe (Tối Đa 5 Thú)',
+      desc: 'Xếp 2–3 thú cùng Phe (Hộ Vệ, Rừng Xanh, Hải Tộc, Học Viện Phép, Chiikawa, Thần Thú) hoặc phối Đa Hệ để nhận Liên Minh Đa Hệ (+ATK & +HP). Kết hợp Đỡ Đòn, Hồi Máu và Sát Thủ/Pháp Sư!',
     },
   ];
 

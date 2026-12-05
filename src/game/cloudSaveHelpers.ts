@@ -56,6 +56,7 @@ export function sanitizeProgressForCloud(
       id,
       level: clampInt(state.level, 1, 99, 1),
       shards: clampInt(state.shards, 0, 99999, 0),
+      awakening: clampInt(state.awakening, 0, 5, 0),
     };
   }
   if (Object.keys(owned).length === 0) {

@@ -4,6 +4,106 @@ export type UnitRole = 'tank' | 'dps' | 'healer' | 'buffer' | 'debuffer';
 
 export type DifficultyId = 'normal' | 'hard' | 'nightmare' | 'hell';
 
+export type FactionId =
+  | 'chiikawa'
+  | 'guardian'
+  | 'ocean'
+  | 'forest'
+  | 'shadow_arcane'
+  | 'celestial';
+
+export interface FactionDef {
+  id: FactionId;
+  name: string;
+  tagline: string;
+  lore: string;
+  accentColor: string;
+  bgColor: string;
+  borderColor: string;
+  tier2Label: string;
+  tier3Label: string;
+  petIds: string[];
+}
+
+export const FACTIONS: FactionDef[] = [
+  {
+    id: 'guardian',
+    name: 'Hộ Vệ Thiết Giáp',
+    tagline: 'Lá chắn bất khả xâm phạm của tiền tuyến',
+    lore: 'Tập hợp những chiến binh trung thành và kiên cố nhất thành cổ, luôn đứng mũi chịu sào bảo vệ cả biệt đội trước mọi cơn bão quái vật.',
+    accentColor: '#fbbf24',
+    bgColor: '#36260d',
+    borderColor: '#f59e0b',
+    tier2Label: '2+ Thú: +12% HP & +5 Giáp',
+    tier3Label: '3+ Thú: +24% HP & +10 Giáp',
+    petIds: ['shiba', 'turtle', 'puffer', 'kungfu_panda'],
+  },
+  {
+    id: 'forest',
+    name: 'Rừng Xanh Hoa Nở',
+    tagline: 'Khúc ca thiên nhiên & suối nguồn cam quýt',
+    lore: 'Những cư dân vui vẻ từ Đồng Cỏ Bình Minh và Thác Cam Quýt. Nhịp điệu sôi nổi của họ giúp toàn đội đánh nhanh và hồi phục liên tục.',
+    accentColor: '#4ade80',
+    bgColor: '#103320',
+    borderColor: '#22c55e',
+    tier2Label: '2+ Thú: +12% Tốc Đánh & +8% Hồi Đợt',
+    tier3Label: '3+ Thú: +24% Tốc Đánh & +16% Hồi Đợt',
+    petIds: ['bunny', 'froggy', 'duck', 'capybara'],
+  },
+  {
+    id: 'ocean',
+    name: 'Hải Tộc Biển Sâu',
+    tagline: 'Chủ nhân Thủy Cung San Hô & Băng Giá',
+    lore: 'Từ dòng nước may mắn của Cá Chép Hoàng Kim đến băng tuyết Bắc Cực, Hải Tộc khuếch đại uy lực tuyệt chiêu và đòn chí mạng cực mạnh.',
+    accentColor: '#38bdf8',
+    bgColor: '#0e2d44',
+    borderColor: '#0ea5e9',
+    tier2Label: '2+ Thú: +12% Chiêu & +10% Chí Mạng',
+    tier3Label: '3+ Thú: +25% Chiêu & +18% Chí Mạng',
+    petIds: ['koi', 'octopus', 'king_crab', 'penguin'],
+  },
+  {
+    id: 'shadow_arcane',
+    name: 'Học Viện Phép & Ninja',
+    tagline: 'Phép thuật, nhẫn thuật & tài lộc đêm trăng',
+    lore: 'Dưới ánh đèn lồng tím huyền ảo, những nhà giả kim, ninja bóng đêm và Mèo Thần Tài phối hợp tung đòn dứt điểm chớp nhoáng.',
+    accentColor: '#c084fc',
+    bgColor: '#29173e',
+    borderColor: '#a855f7',
+    tier2Label: '2+ Thú: +12% ATK & -10% Hồi Chiêu',
+    tier3Label: '3+ Thú: +24% ATK & -18% Hồi Chiêu',
+    petIds: ['cat', 'redpanda', 'fox', 'hamster', 'maneki'],
+  },
+  {
+    id: 'chiikawa',
+    name: 'Hội Tinh Tú Chiikawa',
+    tagline: 'Bộ ba đáng yêu mang phép màu ánh sao',
+    lore: 'Nhỏ bé nhưng không bao giờ bỏ cuộc! Khi Chiikawa, Hachiware và Usagi đứng cạnh nhau, tình bạn tỏa sáng bùng nổ sức mạnh lẫn Tiền Vàng.',
+    accentColor: '#f472b6',
+    bgColor: '#3b1530',
+    borderColor: '#ec4899',
+    tier2Label: '2 Thú: +15% HP/ATK & +10% Vàng',
+    tier3Label: '3 Thú: +30% HP/ATK & +25% Vàng',
+    petIds: ['chiikawa', 'hachiware', 'usagi'],
+  },
+  {
+    id: 'celestial',
+    name: 'Thần Thú Tinh Tú',
+    tagline: 'Uy nghiêm thượng giới từ Đền Mây Cổ Đại',
+    lore: 'Cặp thần thú tối thượng nắm giữ Cửu Vĩ Thiên Hỏa và Mưa Sao Băng Tinh Tú. Chỉ cần một thần thú xuất trận đã xoay chuyển càn khôn.',
+    accentColor: '#2dd4bf',
+    bgColor: '#0f2d36',
+    borderColor: '#14b8a6',
+    tier2Label: '1+ Thần Thú: +8% ATK & +8% Chiêu',
+    tier3Label: '2 Thần Thú: +22% ATK/HP & +20% Chiêu',
+    petIds: ['kitsune', 'celestial_dragon'],
+  },
+];
+
+export function getFactionDef(id?: string): FactionDef {
+  return FACTIONS.find((f) => f.id === id) ?? FACTIONS[0];
+}
+
 export interface DifficultyDef {
   id: DifficultyId;
   name: string;
@@ -24,11 +124,11 @@ export const DIFFICULTIES: DifficultyDef[] = [
     badgeColor: '#34d399',
     borderColor: '#10b981',
     bgColor: '#064e3b',
-    enemyHpMult: 1.0,
-    enemyAtkMult: 1.0,
-    enemySpdMult: 1.0,
+    enemyHpMult: 0.68,
+    enemyAtkMult: 0.62,
+    enemySpdMult: 0.88,
     rewardGoldMult: 1.0,
-    description: 'Cân bằng tiêu chuẩn, thích hợp làm quen đội hình và cốt truyện.',
+    description: 'Thân thiện cho người mới! Quái vừa sức để làm quen đội hình, thẻ bài & phe thú.',
   },
   {
     id: 'hard',
@@ -100,6 +200,7 @@ export interface AnimalDef {
   id: string;
   name: string;
   title: string;
+  factionId: FactionId;
   rarity: Rarity;
   role: UnitRole;
   roleLabel: string;
@@ -248,6 +349,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'shiba',
     name: 'Cún Shiba Kiếm Sĩ',
     title: 'Đội Trưởng Trung Thành',
+    factionId: 'guardian',
     rarity: 'common',
     role: 'tank',
     roleLabel: 'Đỡ Đòn · Tạo Khiên',
@@ -270,6 +372,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'bunny',
     name: 'Thỏ Bông Cung Thủ',
     title: 'Xạ Thủ Cà Rốt',
+    factionId: 'forest',
     rarity: 'common',
     role: 'dps',
     roleLabel: 'Xạ Thủ · Làm Chậm',
@@ -292,6 +395,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'froggy',
     name: 'Ếch Xanh Dược Sư',
     title: 'Thầy Thuốc Đầm Lầy',
+    factionId: 'forest',
     rarity: 'common',
     role: 'healer',
     roleLabel: 'Hồi Máu · Giải Độc',
@@ -314,6 +418,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'duck',
     name: 'Vịt Vàng Nhạc Công',
     title: 'Nghệ Sĩ Đồng Xanh',
+    factionId: 'forest',
     rarity: 'rare',
     role: 'buffer',
     roleLabel: 'Hỗ Trợ · Buff Công & Tốc',
@@ -336,6 +441,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'cat',
     name: 'Mèo Mướp Độc Dược',
     title: 'Nhà Giả Kim Nghịch Ngợm',
+    factionId: 'shadow_arcane',
     rarity: 'rare',
     role: 'debuffer',
     roleLabel: 'Gây Hại · Giảm Giáp Quái',
@@ -358,6 +464,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'turtle',
     name: 'Rùa Đá Hộ Vệ',
     title: 'Pháo Đài Di Động',
+    factionId: 'guardian',
     rarity: 'rare',
     role: 'tank',
     roleLabel: 'Đỡ Đòn · Làm Choáng',
@@ -380,6 +487,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'redpanda',
     name: 'Gấu Trúc Đỏ Pháp Sư',
     title: 'Bậc Thầy Hỏa Thuật',
+    factionId: 'shadow_arcane',
     rarity: 'epic',
     role: 'dps',
     roleLabel: 'Pháp Sư · Sát Thương Rộng',
@@ -402,6 +510,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'fox',
     name: 'Cáo Bạc Ninja',
     title: 'Bóng Ma Thôn Lá',
+    factionId: 'shadow_arcane',
     rarity: 'epic',
     role: 'dps',
     roleLabel: 'Sát Thủ · Chí Mạng',
@@ -424,6 +533,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'hamster',
     name: 'Hamster Thợ Rèn',
     title: 'Kỹ Sư Hạt Dẻ',
+    factionId: 'shadow_arcane',
     rarity: 'epic',
     role: 'buffer',
     roleLabel: 'Hỗ Trợ · Giảm Hồi Chiêu',
@@ -446,6 +556,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'capybara',
     name: 'Capybara Hiền Triết',
     title: 'Thần Thú Cam Quýt',
+    factionId: 'forest',
     rarity: 'legendary',
     role: 'healer',
     roleLabel: 'Huyền Thoại · Hồi & Buff Toàn Diện',
@@ -468,6 +579,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'koi',
     name: 'Cá Chép Hoàng Kim',
     title: 'Thần Ngư May Mắn',
+    factionId: 'ocean',
     rarity: 'rare',
     role: 'healer',
     roleLabel: 'Hồi Máu · Sóng Nước',
@@ -490,6 +602,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'puffer',
     name: 'Cá Nóc Gai Tròn',
     title: 'Quả Cầu Biển Khơi',
+    factionId: 'guardian',
     rarity: 'rare',
     role: 'tank',
     roleLabel: 'Đỡ Đòn · Phản Gai',
@@ -512,6 +625,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'octopus',
     name: 'Bạch Tuộc Mực Tím',
     title: 'Ảo Thuật Gia Biển Sâu',
+    factionId: 'ocean',
     rarity: 'epic',
     role: 'debuffer',
     roleLabel: 'Khống Chế · Phá Giáp',
@@ -534,6 +648,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'king_crab',
     name: 'Cua Hoàng Đế',
     title: 'Chiến Thần Càng Vàng',
+    factionId: 'ocean',
     rarity: 'epic',
     role: 'dps',
     roleLabel: 'Đấu Sĩ · Xuyên Giáp',
@@ -556,6 +671,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'penguin',
     name: 'Chim Cánh Cụt Băng',
     title: 'Kỵ Sĩ Trượt Tuyết',
+    factionId: 'ocean',
     rarity: 'rare',
     role: 'debuffer',
     roleLabel: 'Khống Chế · Đóng Băng',
@@ -579,6 +695,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'maneki',
     name: 'Mèo Thần Tài Vàng',
     title: 'Linh Vật Chiêu Tài',
+    factionId: 'shadow_arcane',
     rarity: 'epic',
     role: 'buffer',
     roleLabel: 'Hỗ Trợ · Buff Chí Mạng & Vàng',
@@ -602,6 +719,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'kungfu_panda',
     name: 'Gấu Trúc Kungfu',
     title: 'Đại Sư Thái Cực',
+    factionId: 'guardian',
     rarity: 'epic',
     role: 'tank',
     roleLabel: 'Đỡ Đòn · Thái Cực Choáng',
@@ -625,6 +743,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'kitsune',
     name: 'Hồ Ly Chín Đuôi',
     title: 'Thần Thú Hỏa Linh',
+    factionId: 'celestial',
     rarity: 'legendary',
     role: 'dps',
     roleLabel: 'Huyền Thoại · Sát Thương Đốt Cháy',
@@ -648,6 +767,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'celestial_dragon',
     name: 'Thần Long Tinh Tú',
     title: 'Báu Vật Giới Hạn 0.01%',
+    factionId: 'celestial',
     rarity: 'limited',
     role: 'dps',
     roleLabel: 'Giới Hạn · Hủy Diệt Toàn Diện',
@@ -671,6 +791,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'chiikawa',
     name: 'Chiikawa Bé Nhỏ',
     title: 'Chiikawa Limited · Ngôi Sao Nhỏ',
+    factionId: 'chiikawa',
     rarity: 'limited',
     role: 'healer',
     roleLabel: 'Chiikawa · Hồi Máu & Khiên',
@@ -694,6 +815,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'hachiware',
     name: 'Hachiware Tai Xanh',
     title: 'Chiikawa Limited · Chiến Hữu',
+    factionId: 'chiikawa',
     rarity: 'limited',
     role: 'tank',
     roleLabel: 'Chiikawa · Đỡ Đòn & Choáng',
@@ -717,6 +839,7 @@ export const ANIMALS: AnimalDef[] = [
     id: 'usagi',
     name: 'Usagi Năng Động',
     title: 'Chiikawa Limited · Siêu Quậy',
+    factionId: 'chiikawa',
     rarity: 'limited',
     role: 'dps',
     roleLabel: 'Chiikawa · Sát Thủ Pháo Nổ',
@@ -852,13 +975,41 @@ export const MONSTERS: MonsterDef[] = [
     accentColor: '#818cf8',
   },
   {
+    id: 'slime_king',
+    name: 'Vua Slime Đồng Cỏ',
+    behavior: 'boss',
+    baseHp: 440,
+    baseAtk: 24,
+    baseDef: 6,
+    attackSpeed: 0.85,
+    range: 135,
+    moveSpeed: 58,
+    goldDrop: 12,
+    sizeScale: 1.6,
+    accentColor: '#4ade80',
+  },
+  {
+    id: 'mushroom_king',
+    name: 'Nấm Chúa Đầm Lam',
+    behavior: 'boss',
+    baseHp: 680,
+    baseAtk: 34,
+    baseDef: 10,
+    attackSpeed: 0.92,
+    range: 155,
+    moveSpeed: 60,
+    goldDrop: 14,
+    sizeScale: 1.65,
+    accentColor: '#c084fc',
+  },
+  {
     id: 'dragon_boss',
     name: 'Chúa Tể Quái Vật',
     behavior: 'boss',
-    baseHp: 1480,
-    baseAtk: 64,
-    baseDef: 22,
-    attackSpeed: 1.05,
+    baseHp: 1320,
+    baseAtk: 56,
+    baseDef: 20,
+    attackSpeed: 1.0,
     range: 175,
     moveSpeed: 66,
     goldDrop: 16,
@@ -1115,7 +1266,7 @@ export const STAGES: StageDef[] = [
     name: 'Màn 1: Đồng Cỏ Bình Minh',
     subtitle: 'Chương 1 · Khởi Đầu Cuộc Phiêu Lưu',
     biome: 'meadow',
-    recommendedPower: 100,
+    recommendedPower: 80,
     rewardGold: 35,
     firstClearBonusGold: 85,
     unlockAnimalId: 'froggy',
@@ -1130,7 +1281,7 @@ export const STAGES: StageDef[] = [
       {
         speakerId: 'bunny',
         speakerName: 'Thỏ Bông Cung Thủ',
-        text: 'Đừng lo! Tớ đã chuẩn bị đầy tên cà rốt, chỉ chờ lệnh bấm tuyệt chiêu [1], [2] thôi!',
+        text: 'Đừng lo! Tớ đã chuẩn bị đầy tên cà rốt, chỉ chờ lệnh bấm tuyệt chiêu [1], [2] và Phép [Q], [E] thôi!',
       },
       {
         speakerId: 'shiba',
@@ -1146,10 +1297,10 @@ export const STAGES: StageDef[] = [
       },
     ],
     waves: [
-      { enemies: [{ monsterId: 'slime', count: 4 }] },
-      { enemies: [{ monsterId: 'slime', count: 4 }, { monsterId: 'goblin', count: 2 }] },
-      { enemies: [{ monsterId: 'goblin', count: 4 }, { monsterId: 'bat', count: 2 }] },
-      { enemies: [{ monsterId: 'slime', count: 3 }, { monsterId: 'dragon_boss', count: 1 }], isBossWave: true },
+      { enemies: [{ monsterId: 'slime', count: 3 }] },
+      { enemies: [{ monsterId: 'slime', count: 3 }, { monsterId: 'goblin', count: 1 }] },
+      { enemies: [{ monsterId: 'goblin', count: 3 }, { monsterId: 'bat', count: 2 }] },
+      { enemies: [{ monsterId: 'slime', count: 2 }, { monsterId: 'slime_king', count: 1 }], isBossWave: true },
     ],
   },
   {
@@ -1157,7 +1308,7 @@ export const STAGES: StageDef[] = [
     name: 'Màn 2: Rừng Nấm Phát Sáng',
     subtitle: 'Chương 2 · Bí Ẩn Ánh Lam',
     biome: 'forest',
-    recommendedPower: 220,
+    recommendedPower: 160,
     rewardGold: 50,
     firstClearBonusGold: 110,
     unlockAnimalId: 'duck',
@@ -1183,10 +1334,10 @@ export const STAGES: StageDef[] = [
       },
     ],
     waves: [
-      { enemies: [{ monsterId: 'goblin', count: 4 }, { monsterId: 'bat', count: 3 }] },
-      { enemies: [{ monsterId: 'mushroom', count: 2 }, { monsterId: 'bat', count: 3 }] },
-      { enemies: [{ monsterId: 'mushroom', count: 2 }, { monsterId: 'goblin', count: 4 }, { monsterId: 'skeleton', count: 2 }] },
-      { enemies: [{ monsterId: 'mushroom', count: 2 }, { monsterId: 'dragon_boss', count: 1 }], isBossWave: true },
+      { enemies: [{ monsterId: 'goblin', count: 3 }, { monsterId: 'bat', count: 2 }] },
+      { enemies: [{ monsterId: 'mushroom', count: 1 }, { monsterId: 'bat', count: 3 }] },
+      { enemies: [{ monsterId: 'mushroom', count: 2 }, { monsterId: 'goblin', count: 3 }, { monsterId: 'skeleton', count: 1 }] },
+      { enemies: [{ monsterId: 'mushroom', count: 1 }, { monsterId: 'mushroom_king', count: 1 }], isBossWave: true },
     ],
   },
   {
@@ -1194,7 +1345,7 @@ export const STAGES: StageDef[] = [
     name: 'Màn 3: Đỉnh Núi Băng Giá',
     subtitle: 'Chương 3 · Cơn Bão Tuyết Trắng',
     biome: 'snow',
-    recommendedPower: 360,
+    recommendedPower: 280,
     rewardGold: 65,
     firstClearBonusGold: 135,
     unlockAnimalId: 'turtle',
@@ -1220,10 +1371,10 @@ export const STAGES: StageDef[] = [
       },
     ],
     waves: [
-      { enemies: [{ monsterId: 'crab', count: 2 }, { monsterId: 'skeleton', count: 3 }] },
-      { enemies: [{ monsterId: 'bat', count: 4 }, { monsterId: 'crab', count: 2 }, { monsterId: 'skeleton', count: 3 }] },
-      { enemies: [{ monsterId: 'crab', count: 3 }, { monsterId: 'mushroom', count: 2 }, { monsterId: 'skeleton', count: 3 }] },
-      { enemies: [{ monsterId: 'crab', count: 2 }, { monsterId: 'skeleton', count: 2 }, { monsterId: 'dragon_boss', count: 1 }], isBossWave: true },
+      { enemies: [{ monsterId: 'crab', count: 2 }, { monsterId: 'skeleton', count: 2 }] },
+      { enemies: [{ monsterId: 'bat', count: 3 }, { monsterId: 'crab', count: 2 }, { monsterId: 'skeleton', count: 2 }] },
+      { enemies: [{ monsterId: 'crab', count: 2 }, { monsterId: 'mushroom', count: 2 }, { monsterId: 'skeleton', count: 2 }] },
+      { enemies: [{ monsterId: 'crab', count: 1 }, { monsterId: 'skeleton', count: 2 }, { monsterId: 'dragon_boss', count: 1 }], isBossWave: true },
     ],
   },
   {

@@ -10,6 +10,8 @@ import {
   CHIIKAWA_EVENT_TEN_COST,
   CHIIKAWA_JUNK_ITEMS,
   DifficultyId,
+  FACTIONS,
+  FactionId,
   GACHA_MULTI_COST,
   GACHA_SINGLE_COST,
   JUNK_EVENT_ITEMS,
@@ -27,6 +29,7 @@ import {
   STARTER_CARD_IDS,
   getAnimalDef,
   getDifficultyDef,
+  getFactionDef,
   getPowerCardDef,
 } from './data';
 
@@ -34,6 +37,7 @@ export interface OwnedAnimalState {
   id: string;
   level: number;
   shards: number;
+  awakening?: number;
 }
 
 export interface PlayerProgress {
@@ -154,34 +158,293 @@ export function getLevelUpShardCost(level: number): number {
   return Math.max(0, Math.floor((level - 1) / 2));
 }
 
+export const MAX_AWAKENING = 5;
+
+export function getAwakenCost(currentAwakening: number): { shardCost: number; goldCost: number } {
+  const safeAwaken = Math.max(0, Math.min(MAX_AWAKENING - 1, Math.floor(currentAwakening)));
+  const table = [
+    { shardCost: 2, goldCost: 80 },
+    { shardCost: 4, goldCost: 140 },
+    { shardCost: 6, goldCost: 220 },
+    { shardCost: 9, goldCost: 320 },
+    { shardCost: 12, goldCost: 450 },
+  ];
+  return table[safeAwaken] ?? table[0];
+}
+
+export function getAwakeningBonusMultipliers(awakening: number): {
+  statMult: number;
+  critBonus: number;
+  cdrPct: number;
+} {
+  const stars = Math.max(0, Math.min(MAX_AWAKENING, Math.floor(awakening)));
+  const statTable = [1, 1.1, 1.2, 1.32, 1.45, 1.65];
+  const critTable = [0, 0.02, 0.04, 0.06, 0.08, 0.12];
+  const cdrTable = [0, 0, 0.04, 0.06, 0.09, 0.12];
+  return {
+    statMult: statTable[stars] ?? 1,
+    critBonus: critTable[stars] ?? 0,
+    cdrPct: cdrTable[stars] ?? 0,
+  };
+}
+
+export function canAwakenAnimal(
+  progress: PlayerProgress,
+  animalId: string
+): {
+  ok: boolean;
+  currentStars: number;
+  shardCost: number;
+  goldCost: number;
+  reason?: string;
+} {
+  const owned = progress.owned[animalId];
+  if (!owned) {
+    return { ok: false, currentStars: 0, shardCost: 0, goldCost: 0, reason: 'Chưa sở hữu thú cưng này.' };
+  }
+  const currentStars = Math.max(0, Math.min(MAX_AWAKENING, owned.awakening ?? 0));
+  if (currentStars >= MAX_AWAKENING) {
+    return {
+      ok: false,
+      currentStars,
+      shardCost: 0,
+      goldCost: 0,
+      reason: `Đã Thức Tỉnh tối đa (${MAX_AWAKENING}★).`,
+    };
+  }
+  const { shardCost, goldCost } = getAwakenCost(currentStars);
+  if (owned.shards < shardCost) {
+    return { ok: false, currentStars, shardCost, goldCost, reason: `Cần ${shardCost} Mảnh linh hồn.` };
+  }
+  if (progress.gold < goldCost) {
+    return { ok: false, currentStars, shardCost, goldCost, reason: `Cần ${goldCost} Vàng.` };
+  }
+  return { ok: true, currentStars, shardCost, goldCost };
+}
+
+export function applyAwakenAnimal(progress: PlayerProgress, animalId: string): PlayerProgress {
+  const check = canAwakenAnimal(progress, animalId);
+  if (!check.ok) return progress;
+  const owned = progress.owned[animalId];
+  return {
+    ...progress,
+    gold: progress.gold - check.goldCost,
+    owned: {
+      ...progress.owned,
+      [animalId]: {
+        ...owned,
+        shards: owned.shards - check.shardCost,
+        awakening: check.currentStars + 1,
+      },
+    },
+  };
+}
+
+export interface FactionSynergyItem {
+  id: string;
+  name: string;
+  count: number;
+  tier: 1 | 2;
+  accentColor: string;
+  bonusText: string;
+}
+
+export interface SquadSynergySummary {
+  activeSynergies: FactionSynergyItem[];
+  atkPct: number;
+  hpPct: number;
+  defFlat: number;
+  spdPct: number;
+  critPct: number;
+  cdrPct: number;
+  skillPowerPct: number;
+  waveHealPct: number;
+  goldPct: number;
+}
+
+export function computeSquadSynergies(squadIds: string[]): SquadSynergySummary {
+  const counts = new Map<FactionId, number>();
+  for (const id of squadIds) {
+    const fId = getAnimalDef(id).factionId;
+    counts.set(fId, (counts.get(fId) ?? 0) + 1);
+  }
+
+  const summary: SquadSynergySummary = {
+    activeSynergies: [],
+    atkPct: 0,
+    hpPct: 0,
+    defFlat: 0,
+    spdPct: 0,
+    critPct: 0,
+    cdrPct: 0,
+    skillPowerPct: 0,
+    waveHealPct: 0,
+    goldPct: 0,
+  };
+
+  for (const faction of FACTIONS) {
+    const cnt = counts.get(faction.id) ?? 0;
+    if (faction.id === 'celestial') {
+      if (cnt >= 2) {
+        summary.atkPct += 0.22;
+        summary.hpPct += 0.22;
+        summary.skillPowerPct += 0.2;
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier: 2,
+          accentColor: faction.accentColor,
+          bonusText: '+22% Công & HP · +20% Chiêu',
+        });
+      } else if (cnt === 1) {
+        summary.atkPct += 0.08;
+        summary.skillPowerPct += 0.08;
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier: 1,
+          accentColor: faction.accentColor,
+          bonusText: '+8% Công · +8% Chiêu',
+        });
+      }
+      continue;
+    }
+
+    if (cnt < 2) continue;
+    const tier: 1 | 2 = cnt >= 3 ? 2 : 1;
+
+    switch (faction.id) {
+      case 'guardian':
+        summary.hpPct += tier === 2 ? 0.24 : 0.12;
+        summary.defFlat += tier === 2 ? 10 : 5;
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier,
+          accentColor: faction.accentColor,
+          bonusText: tier === 2 ? '+24% HP · +10 Giáp' : '+12% HP · +5 Giáp',
+        });
+        break;
+      case 'forest':
+        summary.spdPct += tier === 2 ? 0.24 : 0.12;
+        summary.waveHealPct += tier === 2 ? 0.16 : 0.08;
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier,
+          accentColor: faction.accentColor,
+          bonusText: tier === 2 ? '+24% Tốc · +16% Hồi Đợt' : '+12% Tốc · +8% Hồi Đợt',
+        });
+        break;
+      case 'ocean':
+        summary.skillPowerPct += tier === 2 ? 0.25 : 0.12;
+        summary.critPct += tier === 2 ? 0.18 : 0.1;
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier,
+          accentColor: faction.accentColor,
+          bonusText: tier === 2 ? '+25% Chiêu · +18% Chí Mạng' : '+12% Chiêu · +10% Chí Mạng',
+        });
+        break;
+      case 'shadow_arcane':
+        summary.atkPct += tier === 2 ? 0.24 : 0.12;
+        summary.cdrPct = Math.min(0.45, summary.cdrPct + (tier === 2 ? 0.18 : 0.1));
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier,
+          accentColor: faction.accentColor,
+          bonusText: tier === 2 ? '+24% ATK · -18% Hồi Chiêu' : '+12% ATK · -10% Hồi Chiêu',
+        });
+        break;
+      case 'chiikawa':
+        summary.hpPct += tier === 2 ? 0.3 : 0.15;
+        summary.atkPct += tier === 2 ? 0.3 : 0.15;
+        summary.goldPct += tier === 2 ? 0.25 : 0.1;
+        summary.activeSynergies.push({
+          id: faction.id,
+          name: faction.name,
+          count: cnt,
+          tier,
+          accentColor: faction.accentColor,
+          bonusText: tier === 2 ? '+30% HP/ATK · +25% Vàng' : '+15% HP/ATK · +10% Vàng',
+        });
+        break;
+    }
+  }
+
+  // Diverse Alliance bonus when fielding pets from multiple factions!
+  const distinctFactions = counts.size;
+  if (distinctFactions >= 4) {
+    summary.atkPct += 0.15;
+    summary.hpPct += 0.15;
+    summary.activeSynergies.push({
+      id: 'diverse',
+      name: 'Liên Minh Đa Hệ',
+      count: distinctFactions,
+      tier: 2,
+      accentColor: '#34d399',
+      bonusText: '+15% ATK & +15% HP',
+    });
+  } else if (distinctFactions >= 2) {
+    summary.atkPct += 0.08;
+    summary.hpPct += 0.08;
+    summary.activeSynergies.push({
+      id: 'diverse',
+      name: 'Hòa Hợp Đa Hệ',
+      count: distinctFactions,
+      tier: 1,
+      accentColor: '#34d399',
+      bonusText: '+8% ATK & +8% HP',
+    });
+  }
+
+  return summary;
+}
+
 export function computeAnimalStats(
   def: AnimalDef,
   level: number,
-  biscuitLevel = 0
+  biscuitLevel = 0,
+  awakening = 0
 ): ComputedUnitStats {
   const lvScale = 1 + (level - 1) * 0.16;
   const defScale = 1 + (level - 1) * 0.14;
   const biscuitMult = 1 + Math.max(0, biscuitLevel) * 0.03;
+  const awakenBonus = getAwakeningBonusMultipliers(awakening);
   return {
-    maxHp: Math.round(def.baseHp * lvScale * biscuitMult),
-    atk: Math.round(def.baseAtk * lvScale * biscuitMult),
-    def: Math.round(def.baseDef * defScale),
-    attackSpeed: Number((def.attackSpeed * (1 + (level - 1) * 0.025)).toFixed(2)),
+    maxHp: Math.round(def.baseHp * lvScale * biscuitMult * awakenBonus.statMult),
+    atk: Math.round(def.baseAtk * lvScale * biscuitMult * awakenBonus.statMult),
+    def: Math.round(def.baseDef * defScale * (1 + Math.max(0, awakening) * 0.06)),
+    attackSpeed: Number((def.attackSpeed * (1 + (level - 1) * 0.025 + Math.max(0, awakening) * 0.02)).toFixed(2)),
     range: def.range,
     moveSpeed: def.moveSpeed,
-    critChance: Math.min(0.75, def.critChance + (level - 1) * 0.01),
-    skillCooldown: Math.max(4, Number((def.skillCooldown * Math.pow(0.985, level - 1)).toFixed(1))),
+    critChance: Math.min(0.85, def.critChance + (level - 1) * 0.01 + awakenBonus.critBonus),
+    skillCooldown: Math.max(
+      3.5,
+      Number((def.skillCooldown * Math.pow(0.985, level - 1) * (1 - awakenBonus.cdrPct)).toFixed(1))
+    ),
   };
 }
 
 export function computeSquadPower(progress: PlayerProgress): number {
   const biscuitLv = progress.petBiscuitLevel ?? 0;
-  return progress.squad.reduce((sum, id) => {
+  const syn = computeSquadSynergies(progress.squad);
+  const rawPower = progress.squad.reduce((sum, id) => {
     const owned = progress.owned[id];
     if (!owned) return sum;
-    const stats = computeAnimalStats(getAnimalDef(id), owned.level, biscuitLv);
-    return sum + Math.round(stats.maxHp * 0.25 + stats.atk * 3.1 + stats.def * 2.2);
+    const stats = computeAnimalStats(getAnimalDef(id), owned.level, biscuitLv, owned.awakening ?? 0);
+    return sum + stats.maxHp * 0.25 + stats.atk * 3.1 + stats.def * 2.2;
   }, 0);
+  const synergyFactor = 1 + syn.atkPct * 0.45 + syn.hpPct * 0.35 + syn.spdPct * 0.25;
+  return Math.round(rawPower * synergyFactor);
 }
 
 export function canLevelUpAnimal(progress: PlayerProgress, animalId: string): {

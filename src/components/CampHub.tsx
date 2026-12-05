@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -8,6 +8,7 @@ import {
   RotateCcw,
   ShoppingBag,
   Sparkles,
+  Star,
   Swords,
   Users,
   Volume2,
@@ -35,16 +36,20 @@ import {
   StageDef,
   getAnimalDef,
   getDifficultyDef,
+  getFactionDef,
 } from '../game/data';
 import {
   CardGachaPullItem,
   GachaPullItem,
   LimitedEventPullItem,
+  MAX_AWAKENING,
   PlayerProgress,
   WheelPrize,
+  canAwakenAnimal,
   canLevelUpAnimal,
   computeAnimalStats,
   computeSquadPower,
+  computeSquadSynergies,
 } from '../game/rules';
 import { audioEngine } from '../game/audioEngine';
 import { PixelSpriteImg } from './PixelSpriteImg';
@@ -95,6 +100,7 @@ interface CampHubProps {
   onMiniGameReward: (gold: number, tickets: number) => void;
   onBuyAnimal: (animalId: string) => void;
   onLevelUpAnimal: (animalId: string) => void;
+  onAwakenAnimal: (animalId: string) => void;
   onToggleSquad: (animalId: string) => void;
   onSpinWheel: () => { prizeIndex: number; prize: WheelPrize; detailText: string; error?: string };
   onClaimQuest: (questId: string) => void;
@@ -124,7 +130,7 @@ const BIOME_PALETTE: Record<BiomeTheme, { sky: string; hill: string; ground: str
   abyss: { sky: '#090418', hill: '#241340', ground: '#3b1d66', accent: '#e879f9' },
 };
 
-const BOSS_IDS = new Set(['dragon_boss', 'abyss_kraken', 'titan_boss', 'void_emperor']);
+const BOSS_IDS = new Set(['slime_king', 'mushroom_king', 'dragon_boss', 'abyss_kraken', 'titan_boss', 'void_emperor']);
 
 function StageBiomePreview({ stage }: { stage: StageDef }) {
   const pal = BIOME_PALETTE[stage.biome] ?? BIOME_PALETTE.meadow;
@@ -187,6 +193,7 @@ export function CampHub({
   onMiniGameReward,
   onBuyAnimal,
   onLevelUpAnimal,
+  onAwakenAnimal,
   onToggleSquad,
   onSpinWheel,
   onClaimQuest,
@@ -199,7 +206,39 @@ export function CampHub({
   cloudStatus,
   onResetSave,
 }: CampHubProps) {
-  const [tab, setTab] = useState<CampTab>(initialTab);
+  const [tab, setTab] = useState<CampTab>(() => {
+    if (initialClubCode) return 'club';
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = window.sessionStorage.getItem('pixel_critter_camp_tab') as CampTab | null;
+        if (
+          saved === 'stages' ||
+          saved === 'codex' ||
+          saved === 'club' ||
+          saved === 'minigame' ||
+          saved === 'rank' ||
+          saved === 'gacha' ||
+          saved === 'squad' ||
+          saved === 'shop' ||
+          saved === 'fun'
+        ) {
+          return saved;
+        }
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
+    return initialTab;
+  });
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem('pixel_critter_camp_tab', tab);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }, [tab]);
+
   const [gachaSubTab, setGachaSubTab] = useState<GachaSubTab>('chiikawa');
   const [selectedClubCode, setSelectedClubCode] = useState<string | undefined>(initialClubCode);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -207,6 +246,7 @@ export function CampHub({
   const [pettedSet, setPettedSet] = useState<Record<string, boolean>>({});
 
   const squadPower = computeSquadPower(progress);
+  const squadSynergies = computeSquadSynergies(progress.squad);
   const ownedCount = Object.keys(progress.owned).length;
   const activeDiff = getDifficultyDef(progress.difficulty);
 
@@ -361,40 +401,63 @@ export function CampHub({
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-6 pb-20 space-y-6">
-        {/* Active Squad Summary Strip (Clickable Cute Petting!) */}
-        <section className="pixel-panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="font-display font-bold text-sm text-slate-300 mr-1">
-              Đội hình ({progress.squad.length}/5):
-            </span>
-            {progress.squad.map((id, idx) => {
-              const def = getAnimalDef(id);
-              const owned = progress.owned[id];
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handlePetAnimal(id)}
-                  title={`Nhấn để cưng nựng ${def.name}`}
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-amber-400 transition-colors cursor-pointer text-left"
+        {/* Active Squad Summary Strip (Clickable Cute Petting + Faction Synergies!) */}
+        <section className="pixel-panel rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="font-display font-bold text-sm text-slate-300 mr-1">
+                Đội hình ({progress.squad.length}/5):
+              </span>
+              {progress.squad.map((id, idx) => {
+                const def = getAnimalDef(id);
+                const owned = progress.owned[id];
+                const stars = owned?.awakening ?? 0;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handlePetAnimal(id)}
+                    title={`Nhấn để cưng nựng ${def.name}`}
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-amber-400 transition-colors cursor-pointer text-left"
+                  >
+                    <PixelSpriteImg spriteId={id} alt={def.name} size={34} />
+                    <div className="leading-tight">
+                      <div className="text-xs font-semibold text-slate-100 flex items-center gap-1">
+                        {def.name}
+                        {stars > 0 && (
+                          <span className="text-[10px] text-amber-300 font-mono-num">★{stars}</span>
+                        )}
+                        {pettedSet[id] && <Heart className="w-3 h-3 text-rose-400 fill-rose-400" />}
+                      </div>
+                      <div className="text-[11px] text-amber-300 font-mono-num">
+                        Phím [{idx + 1}] · Lv.{owned?.level ?? 1}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="text-xs text-slate-400 font-mono-num">
+              {ownedCount}/{ANIMALS.length} thú · Bánh Lv.{progress.petBiscuitLevel ?? 0} · Chạm thú cưng nựng (+2V)
+            </div>
+          </div>
+
+          {squadSynergies.activeSynergies.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800" data-testid="squad-synergies-strip">
+              <span className="text-[11px] font-display font-bold text-slate-400">
+                Cộng Hưởng Phe:
+              </span>
+              {squadSynergies.activeSynergies.map((syn) => (
+                <span
+                  key={syn.id}
+                  style={{ borderColor: syn.accentColor, color: syn.accentColor }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900/90 border text-[11px] font-mono-num font-bold"
                 >
-                  <PixelSpriteImg spriteId={id} alt={def.name} size={34} />
-                  <div className="leading-tight">
-                    <div className="text-xs font-semibold text-slate-100 flex items-center gap-1">
-                      {def.name}
-                      {pettedSet[id] && <Heart className="w-3 h-3 text-rose-400 fill-rose-400" />}
-                    </div>
-                    <div className="text-[11px] text-amber-300 font-mono-num">
-                      Phím [{idx + 1}] · Lv.{owned?.level ?? 1}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="text-xs text-slate-400 font-mono-num">
-            {ownedCount}/{ANIMALS.length} thú · Bánh Lv.{progress.petBiscuitLevel ?? 0} · Chạm thú cưng nựng (+2V)
-          </div>
+                  {syn.name} ({syn.count}) · {syn.bonusText}
+                </span>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* TAB 1: STAGES & ENDLESS TOWER */}
@@ -574,16 +637,16 @@ export function CampHub({
           />
         )}
 
-        {/* TAB 4: SQUAD & LEVEL UP */}
+        {/* TAB 4: SQUAD, FACTION SYNERGY & AWAKENING */}
         {tab === 'squad' && (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="font-display text-2xl font-bold text-amber-300">
-                  Quản Lý Đội Hình & Lên Cấp
+                  Quản Lý Đội Hình, Phe & Thức Tỉnh Sao
                 </h1>
                 <p className="text-sm text-slate-300">
-                  Chọn tối đa 5 thú cưng ra trận và dùng Vàng + Mảnh để nâng cấp chỉ số (đang cộng thêm +{(progress.petBiscuitLevel ?? 0) * 3}% từ Bánh Thú Cưng).
+                  Chọn tối đa 5 thú cùng Phe hoặc Đa Hệ để kích hoạt buff, dùng Vàng + Mảnh nâng cấp hoặc Thức Tỉnh ★1–★5 (Bánh Lv.{progress.petBiscuitLevel ?? 0}: +{(progress.petBiscuitLevel ?? 0) * 3}%).
                 </p>
               </div>
               {!confirmReset ? (
@@ -619,11 +682,34 @@ export function CampHub({
               )}
             </div>
 
+            {squadSynergies.activeSynergies.length > 0 && (
+              <div className="pixel-panel rounded-xl p-4 space-y-2 border border-emerald-500/40">
+                <div className="font-display font-bold text-sm text-emerald-300">
+                  Cộng Hưởng Phe Đang Kích Hoạt Trong Đội Hình
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {squadSynergies.activeSynergies.map((syn) => (
+                    <div
+                      key={syn.id}
+                      style={{ borderColor: syn.accentColor }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 border text-xs font-mono-num"
+                    >
+                      <span className="font-bold" style={{ color: syn.accentColor }}>
+                        {syn.name} ({syn.count}):
+                      </span>{' '}
+                      <span className="text-slate-200">{syn.bonusText}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {ANIMALS.map((def) => {
                 const owned = progress.owned[def.id];
                 const inSquad = progress.squad.includes(def.id);
                 const rc = RARITY_CONFIG[def.rarity];
+                const faction = getFactionDef(def.factionId);
 
                 if (!owned) {
                   return (
@@ -635,8 +721,11 @@ export function CampHub({
                         <PixelSpriteImg spriteId={def.id} alt={def.name} size={52} animate={false} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-semibold" style={{ color: rc.color }}>
-                          {rc.label} · {def.roleLabel}
+                        <div className="text-xs font-semibold flex flex-wrap items-center gap-1.5">
+                          <span style={{ color: rc.color }}>{rc.label} · {def.roleLabel}</span>
+                          <span className="text-[11px]" style={{ color: faction.accentColor }}>
+                            · {faction.name}
+                          </span>
                         </div>
                         <div className="font-display font-bold text-base text-slate-200">
                           {def.name}
@@ -650,8 +739,10 @@ export function CampHub({
                   );
                 }
 
-                const stats = computeAnimalStats(def, owned.level, progress.petBiscuitLevel ?? 0);
+                const stars = owned.awakening ?? 0;
+                const stats = computeAnimalStats(def, owned.level, progress.petBiscuitLevel ?? 0, stars);
                 const lvCheck = canLevelUpAnimal(progress, def.id);
+                const awakenCheck = canAwakenAnimal(progress, def.id);
 
                 return (
                   <div
@@ -666,7 +757,7 @@ export function CampHub({
                         <PixelSpriteImg spriteId={def.id} alt={def.name} size={60} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-semibold" style={{ color: rc.color }}>
                             {rc.label} · {def.roleLabel}
                           </span>
@@ -674,7 +765,27 @@ export function CampHub({
                             Lv.{owned.level} · {owned.shards} Mảnh
                           </span>
                         </div>
-                        <h3 className="font-display font-bold text-lg text-white">{def.name}</h3>
+                        <div className="flex items-center justify-between gap-2 mt-0.5 flex-wrap">
+                          <h3 className="font-display font-bold text-lg text-white flex items-center gap-2">
+                            {def.name}
+                            <span
+                              className="text-[11px] font-mono-num px-2 py-0.5 rounded bg-slate-900 border"
+                              style={{ borderColor: faction.borderColor, color: faction.accentColor }}
+                            >
+                              {faction.name}
+                            </span>
+                          </h3>
+                          <div className="flex items-center gap-0.5 text-amber-300" aria-label={`Thức tỉnh ${stars} sao`}>
+                            {Array.from({ length: MAX_AWAKENING }).map((_, sIdx) => (
+                              <Star
+                                key={sIdx}
+                                className={`w-3.5 h-3.5 ${
+                                  sIdx < stars ? 'fill-amber-400 text-amber-300' : 'text-slate-600'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
                         <p className="text-xs text-slate-300 mt-1">
                           <span className="text-amber-300 font-semibold">{def.skillName}:</span> {def.skillDesc}
                         </p>
@@ -704,12 +815,12 @@ export function CampHub({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => onToggleSquad(def.id)}
                         disabled={!inSquad && progress.squad.length >= 5}
-                        className={`pixel-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-display font-bold cursor-pointer ${
+                        className={`pixel-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-display font-bold cursor-pointer ${
                           inSquad
                             ? 'bg-emerald-600 text-white border border-emerald-300'
                             : 'bg-slate-700 text-slate-100 border border-slate-500'
@@ -719,17 +830,42 @@ export function CampHub({
                         {inSquad ? 'Đang ra trận' : 'Đưa vào đội'}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onLevelUpAnimal(def.id)}
-                        disabled={!lvCheck.ok}
-                        data-testid={`levelup-${def.id}`}
-                        className="pixel-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-display font-bold border border-amber-200 cursor-pointer"
-                      >
-                        <ArrowUpCircle className="w-4 h-4" />
-                        Nâng Lv.{owned.level + 1} ({lvCheck.goldCost}V
-                        {lvCheck.shardCost > 0 ? ` + ${lvCheck.shardCost}M` : ''})
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onAwakenAnimal(def.id);
+                            showToast(`Thức Tỉnh ${def.name} lên ${stars + 1}★ thành công!`);
+                          }}
+                          disabled={!awakenCheck.ok}
+                          data-testid={`awaken-${def.id}`}
+                          title={awakenCheck.reason ?? `Thức Tỉnh tăng mạnh HP, ATK, Chí mạng & Giảm hồi chiêu`}
+                          className={`pixel-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-display font-bold border cursor-pointer ${
+                            stars >= MAX_AWAKENING
+                              ? 'bg-purple-950/60 border-purple-400 text-purple-200'
+                              : awakenCheck.ok
+                                ? 'bg-fuchsia-500 text-slate-950 border-fuchsia-200'
+                                : 'bg-slate-800 text-slate-400 border-slate-600'
+                          }`}
+                        >
+                          <Star className="w-3.5 h-3.5 fill-current" />
+                          {stars >= MAX_AWAKENING
+                            ? `Tối đa ${MAX_AWAKENING}★`
+                            : `Thức Tỉnh ★${stars + 1} (${awakenCheck.shardCost}M + ${awakenCheck.goldCost}V)`}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onLevelUpAnimal(def.id)}
+                          disabled={!lvCheck.ok}
+                          data-testid={`levelup-${def.id}`}
+                          className="pixel-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-display font-bold border border-amber-200 cursor-pointer"
+                        >
+                          <ArrowUpCircle className="w-4 h-4" />
+                          Lv.{owned.level + 1} ({lvCheck.goldCost}V
+                          {lvCheck.shardCost > 0 ? `+${lvCheck.shardCost}M` : ''})
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

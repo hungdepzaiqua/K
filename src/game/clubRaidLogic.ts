@@ -56,3 +56,21 @@ export function applyDamageWithShield(
   return { hp: nextHp, shield: nextShield, absorbed };
 }
 
+export const CLUB_DISCONNECT_GRACE_MS = 180_000;
+
+export function pruneDisconnectedClubMembers<
+  T extends { online?: boolean; disconnectedAt?: number; isHost: boolean },
+>(members: T[], nowMs: number, graceMs = CLUB_DISCONNECT_GRACE_MS): T[] {
+  const kept = members.filter((m) => {
+    if (m.online !== false) return true;
+    const since = m.disconnectedAt ?? nowMs;
+    return nowMs - since < graceMs;
+  });
+  if (kept.length > 0 && !kept.some((m) => m.isHost)) {
+    const firstOnline = kept.find((m) => m.online !== false) ?? kept[0];
+    firstOnline.isHost = true;
+  }
+  return kept;
+}
+
+

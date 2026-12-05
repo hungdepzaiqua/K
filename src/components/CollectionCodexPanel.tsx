@@ -1,7 +1,32 @@
 import { useState } from 'react';
-import { CheckCircle2, Layers, Lock, Sparkles } from 'lucide-react';
-import { ANIMALS, POWER_CARDS, RARITY_CONFIG, STARTER_CARD_IDS } from '../game/data';
-import { PlayerProgress } from '../game/rules';
+import {
+  CheckCircle2,
+  Eye,
+  Layers,
+  Lock,
+  Shield,
+  Sparkles,
+  Star,
+  Swords,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  ANIMALS,
+  AnimalDef,
+  FACTIONS,
+  FactionId,
+  POWER_CARDS,
+  RARITY_CONFIG,
+  STARTER_CARD_IDS,
+  getFactionDef,
+} from '../game/data';
+import {
+  MAX_AWAKENING,
+  PlayerProgress,
+  computeAnimalStats,
+} from '../game/rules';
+import { FACTION_ARTWORKS } from '../game/factions';
 import { getCardPixelSpriteDataUrl } from '../game/pixelSprites';
 import { PixelSpriteImg } from './PixelSpriteImg';
 
@@ -14,8 +39,11 @@ type PetFilter = 'all' | 'owned' | 'unowned' | 'limited';
 type CardFilter = 'all' | 'owned' | 'unowned';
 
 export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexPanelProps) {
+  const [selectedFaction, setSelectedFaction] = useState<'all' | FactionId>('all');
   const [petFilter, setPetFilter] = useState<PetFilter>('all');
   const [cardFilter, setCardFilter] = useState<CardFilter>('all');
+  const [inspectedAnimal, setInspectedAnimal] = useState<AnimalDef | null>(null);
+  const [previewStars, setPreviewStars] = useState<number>(0);
 
   const ownedCount = ANIMALS.filter((a) => Boolean(progress.owned[a.id])).length;
   const limitedCount = ANIMALS.filter((a) => a.rarity === 'limited').length;
@@ -23,7 +51,10 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
   const unlockedCardSet = new Set(progress.unlockedCards ?? STARTER_CARD_IDS);
   const unlockedCardCount = POWER_CARDS.filter((c) => unlockedCardSet.has(c.id)).length;
 
+  const activeFactionDef = selectedFaction === 'all' ? null : getFactionDef(selectedFaction);
+
   const filteredAnimals = ANIMALS.filter((a) => {
+    if (selectedFaction !== 'all' && a.factionId !== selectedFaction) return false;
     const isOwned = Boolean(progress.owned[a.id]);
     if (petFilter === 'owned') return isOwned;
     if (petFilter === 'unowned') return !isOwned;
@@ -38,16 +69,22 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
     return true;
   });
 
+  const openPetDetail = (def: AnimalDef) => {
+    const owned = progress.owned[def.id];
+    setPreviewStars(owned?.awakening ?? 0);
+    setInspectedAnimal(def);
+  };
+
   return (
     <section className="space-y-6">
       {/* Summary Header */}
       <div className="pixel-panel rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-amber-300">
-            Thư Mục Sưu Tầm · Đã Có & Chưa Có
+            Thư Mục Phe Thú Cưng & Bộ Sưu Tập
           </h1>
           <p className="text-sm text-slate-300 mt-0.5">
-            Theo dõi toàn bộ {ANIMALS.length} Thú Cưng (gồm Chiikawa & Thần Long Giới Hạn) và {POWER_CARDS.length} Thẻ Bài chiến thuật.
+            Chạm vào từng <strong>Phe Thú Cưng</strong> để xem tranh minh họa tuyệt đẹp, truyền thuyết và kỹ năng cộng hưởng của {ANIMALS.length} thú cưng!
           </p>
         </div>
 
@@ -65,6 +102,160 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
             </strong>
           </div>
         </div>
+      </div>
+
+      {/* SECTION 0: INTERACTIVE FACTION GALLERY & ILLUSTRATED ARTWORK */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-pink-300" />
+            Phe Thú Cưng (Bấm vào Phe để xem tranh vẽ & lọc đội)
+          </h2>
+          <span className="text-xs text-slate-400">
+            {activeFactionDef ? `Đang xem phe: ${activeFactionDef.name}` : 'Đang hiển thị tất cả 6 Phe'}
+          </span>
+        </div>
+
+        {/* Faction Selector Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <button
+            type="button"
+            data-testid="codex-faction-all"
+            onClick={() => setSelectedFaction('all')}
+            className={`rounded-xl p-2.5 border-2 text-left transition-all cursor-pointer flex flex-col justify-between ${
+              selectedFaction === 'all'
+                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500'
+            }`}
+          >
+            <div className="text-xs font-display font-bold">Tất Cả Phe</div>
+            <div className="text-[11px] font-mono-num text-slate-400 mt-1">
+              {ANIMALS.length} thú cưng
+            </div>
+          </button>
+
+          {FACTIONS.map((f) => {
+            const active = selectedFaction === f.id;
+            const ownedInFaction = f.petIds.filter((pid) => Boolean(progress.owned[pid])).length;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                data-testid={`codex-faction-${f.id}`}
+                onClick={() => setSelectedFaction(f.id)}
+                style={{
+                  borderColor: active ? f.accentColor : '#334155',
+                  backgroundColor: active ? f.bgColor : '#0f172a',
+                }}
+                className="rounded-xl overflow-hidden border-2 text-left transition-transform hover:-translate-y-0.5 cursor-pointer flex flex-col"
+              >
+                <div className="h-14 w-full bg-slate-950 overflow-hidden relative">
+                  <img
+                    src={FACTION_ARTWORKS[f.id]}
+                    alt={`Tranh minh họa phe ${f.name}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                  <span
+                    className="absolute bottom-1 right-1.5 text-[10px] font-mono-num font-bold bg-slate-950/85 px-1.5 py-0.5 rounded border border-white/10"
+                    style={{ color: f.accentColor }}
+                  >
+                    {ownedInFaction}/{f.petIds.length}
+                  </span>
+                </div>
+                <div className="p-2">
+                  <div className="text-xs font-display font-bold text-white truncate">
+                    {f.name}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Hero Illustrated Banner for Selected Faction */}
+        {activeFactionDef && (
+          <div
+            data-testid={`codex-faction-banner-${activeFactionDef.id}`}
+            style={{
+              borderColor: activeFactionDef.borderColor,
+              backgroundColor: activeFactionDef.bgColor,
+            }}
+            className="rounded-2xl border-2 overflow-hidden shadow-xl grid grid-cols-1 lg:grid-cols-5"
+          >
+            <div className="lg:col-span-3 relative min-h-56 md:min-h-72 bg-slate-950 overflow-hidden">
+              <img
+                src={FACTION_ARTWORKS[activeFactionDef.id]}
+                alt={`Tranh vẽ phe ${activeFactionDef.name}`}
+                referrerPolicy="no-referrer"
+                data-testid="codex-faction-artwork-img"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/90 to-transparent pointer-events-none" />
+              <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+                <div>
+                  <div
+                    className="text-xs font-mono-num font-bold uppercase"
+                    style={{ color: activeFactionDef.accentColor }}
+                  >
+                    Tranh Minh Họa Phe
+                  </div>
+                  <h3 className="font-display text-2xl font-bold text-white drop-shadow">
+                    {activeFactionDef.name}
+                  </h3>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-2 p-5 flex flex-col justify-between gap-4 bg-slate-950/65">
+              <div className="space-y-3">
+                <div
+                  className="text-xs font-display font-bold"
+                  style={{ color: activeFactionDef.accentColor }}
+                >
+                  {activeFactionDef.tagline}
+                </div>
+                <p className="text-sm text-slate-200 leading-relaxed">
+                  {activeFactionDef.lore}
+                </p>
+
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-xs font-display font-bold text-amber-300">
+                    Hiệu Ứng Cộng Hưởng Khi Ra Trận:
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-700 text-xs font-mono-num text-emerald-300">
+                    <div>{activeFactionDef.tier2Label}</div>
+                    <div className="mt-1 text-amber-300">{activeFactionDef.tier3Label}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
+                {activeFactionDef.petIds.map((pid) => {
+                  const petDef = ANIMALS.find((x) => x.id === pid);
+                  if (!petDef) return null;
+                  const owned = Boolean(progress.owned[pid]);
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => openPetDetail(petDef)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                        owned
+                          ? 'bg-slate-900 border-slate-600 text-white hover:border-amber-400'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-600'
+                      }`}
+                    >
+                      <PixelSpriteImg spriteId={petDef.id} alt={petDef.name} size={24} animate={owned} />
+                      <span className="font-display font-semibold">{petDef.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* SECTION 1: PETS CODEX */}
@@ -111,7 +302,9 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
               const owned = progress.owned[def.id];
               const inSquad = progress.squad.includes(def.id);
               const rc = RARITY_CONFIG[def.rarity];
+              const faction = getFactionDef(def.factionId);
               const isChiikawa = def.id === 'chiikawa' || def.id === 'hachiware' || def.id === 'usagi';
+              const stars = owned?.awakening ?? 0;
               const hint =
                 def.unlockHint ??
                 (def.shopPrice > 0
@@ -123,7 +316,7 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                   key={def.id}
                   data-testid={`codex-pet-${def.id}`}
                   className={`rounded-xl p-4 border-2 flex flex-col justify-between gap-3 ${
-                    owned ? '' : 'opacity-75'
+                    owned ? '' : 'opacity-80'
                   }`}
                   style={{
                     backgroundColor: owned ? rc.bg : '#181e2c',
@@ -159,9 +352,21 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                         )}
                       </div>
 
-                      <h3 className="font-display font-bold text-base text-white mt-0.5 truncate">
+                      <h3 className="font-display font-bold text-base text-white mt-0.5 truncate flex items-center gap-1.5">
                         {def.name}
+                        {stars > 0 && (
+                          <span className="text-xs text-amber-300 font-mono-num">★{stars}</span>
+                        )}
                       </h3>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFaction(def.factionId)}
+                        className="text-[11px] font-mono-num hover:underline cursor-pointer"
+                        style={{ color: faction.accentColor }}
+                      >
+                        Phe: {faction.name}
+                      </button>
 
                       {owned ? (
                         <div className="text-xs text-amber-300 font-mono-num mt-0.5">
@@ -177,15 +382,27 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                     <strong className="text-amber-200">{def.skillName}:</strong> {def.skillDesc}
                   </p>
 
-                  {!owned && def.rarity === 'limited' && onGoToGacha && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => onGoToGacha(isChiikawa ? 'chiikawa' : 'limited')}
-                      className="pixel-btn self-start px-3 py-1.5 rounded-lg bg-pink-500/20 border border-pink-400/60 text-pink-200 text-xs font-display font-bold cursor-pointer"
+                      data-testid={`codex-inspect-${def.id}`}
+                      onClick={() => openPetDetail(def)}
+                      className="pixel-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-600 text-xs font-display font-bold text-slate-100 hover:border-amber-400 cursor-pointer"
                     >
-                      {isChiikawa ? 'Tới Sự Kiện Chiikawa ->' : 'Tới Sự Kiện 0,01% ->'}
+                      <Eye className="w-3.5 h-3.5 text-amber-300" />
+                      Chi Tiết & Chỉ Số
                     </button>
-                  )}
+
+                    {!owned && def.rarity === 'limited' && onGoToGacha && (
+                      <button
+                        type="button"
+                        onClick={() => onGoToGacha(isChiikawa ? 'chiikawa' : 'limited')}
+                        className="pixel-btn px-3 py-1.5 rounded-lg bg-pink-500/20 border border-pink-400/60 text-pink-200 text-xs font-display font-bold cursor-pointer"
+                      >
+                        {isChiikawa ? 'Sự Kiện Chiikawa ->' : 'Sự Kiện 0,01% ->'}
+                      </button>
+                    )}
+                  </div>
                 </article>
               );
             })}
@@ -279,6 +496,212 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
           })}
         </div>
       </div>
+
+      {/* PET DETAIL & FACTION ARTWORK MODAL */}
+      {inspectedAnimal && (() => {
+        const owned = progress.owned[inspectedAnimal.id];
+        const rc = RARITY_CONFIG[inspectedAnimal.rarity];
+        const faction = getFactionDef(inspectedAnimal.factionId);
+        const lv = owned?.level ?? 1;
+        const previewStats = computeAnimalStats(
+          inspectedAnimal,
+          lv,
+          progress.petBiscuitLevel ?? 0,
+          previewStars
+        );
+        const isChiikawa =
+          inspectedAnimal.id === 'chiikawa' ||
+          inspectedAnimal.id === 'hachiware' ||
+          inspectedAnimal.id === 'usagi';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Chi tiết ${inspectedAnimal.name}`}
+            data-testid="pet-detail-modal"
+          >
+            <div className="pixel-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border-2 border-slate-600">
+              {/* Faction Artwork Header */}
+              <div className="relative h-44 w-full bg-slate-950 overflow-hidden">
+                <img
+                  src={FACTION_ARTWORKS[faction.id]}
+                  alt={`Tranh phe ${faction.name}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#131722] via-slate-950/35 to-transparent" />
+                <button
+                  type="button"
+                  onClick={() => setInspectedAnimal(null)}
+                  aria-label="Đóng chi tiết thú cưng"
+                  className="pixel-btn absolute top-3 right-3 w-9 h-9 rounded-lg bg-slate-950/90 border border-slate-500 text-slate-100 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                <div className="absolute bottom-3 left-5 right-5 flex items-end gap-4">
+                  <div
+                    className="w-24 h-24 rounded-2xl border-2 flex items-center justify-center shrink-0 shadow-lg"
+                    style={{ backgroundColor: rc.bg, borderColor: rc.border }}
+                  >
+                    <PixelSpriteImg spriteId={inspectedAnimal.id} alt={inspectedAnimal.name} size={82} />
+                  </div>
+                  <div className="pb-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                      <span className="font-bold" style={{ color: rc.color }}>
+                        {rc.label} · {inspectedAnimal.roleLabel}
+                      </span>
+                      <span
+                        className="px-2 py-0.5 rounded bg-slate-950/85 border font-bold"
+                        style={{ borderColor: faction.borderColor, color: faction.accentColor }}
+                      >
+                        {faction.name}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-2xl font-bold text-white">
+                      {inspectedAnimal.name}
+                    </h3>
+                    <div className="text-xs text-slate-300">{inspectedAnimal.title}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <div className="text-sm italic text-amber-200 bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-2.5">
+                  "{inspectedAnimal.quote}"
+                </div>
+
+                {/* Awakening Star Preview Switcher */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-display font-bold text-slate-300">
+                      Xem Trước Chỉ Số Thức Tỉnh (Cấp {lv}):
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[0, 1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setPreviewStars(star)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-mono-num font-bold border cursor-pointer ${
+                            previewStars === star
+                              ? 'bg-amber-500 text-slate-950 border-amber-200'
+                              : 'bg-slate-900 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {star}★
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center bg-slate-900/90 rounded-xl p-3 border border-slate-700 text-xs font-mono-num">
+                    <div>
+                      <div className="text-slate-400">HP</div>
+                      <div className="text-emerald-300 font-bold text-sm">{previewStats.maxHp}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400 flex items-center justify-center gap-1">
+                        <Swords className="w-3 h-3" /> ATK
+                      </div>
+                      <div className="text-rose-300 font-bold text-sm">{previewStats.atk}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400 flex items-center justify-center gap-1">
+                        <Shield className="w-3 h-3" /> DEF
+                      </div>
+                      <div className="text-sky-300 font-bold text-sm">{previewStats.def}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400 flex items-center justify-center gap-1">
+                        <Zap className="w-3 h-3" /> Tốc
+                      </div>
+                      <div className="text-amber-200 font-bold text-sm">{previewStats.attackSpeed}</div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400">Chí Mạng</div>
+                      <div className="text-orange-300 font-bold text-sm">
+                        {Math.round(previewStats.critChance * 100)}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-400">Hồi Chiêu</div>
+                      <div className="text-purple-300 font-bold text-sm">{previewStats.skillCooldown}s</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Skill & Faction Bonus Info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 space-y-1">
+                    <div className="text-xs font-display font-bold text-amber-300 flex items-center gap-1.5">
+                      <Star className="w-3.5 h-3.5 fill-amber-400" />
+                      Tuyệt Chiêu: {inspectedAnimal.skillName}
+                    </div>
+                    <p className="text-xs text-slate-200 leading-relaxed">
+                      {inspectedAnimal.skillDesc}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 space-y-1">
+                    <div
+                      className="text-xs font-display font-bold"
+                      style={{ color: faction.accentColor }}
+                    >
+                      Cộng Hưởng Phe: {faction.name}
+                    </div>
+                    <div className="text-xs text-slate-300">
+                      <div>{faction.tier2Label}</div>
+                      <div className="text-amber-200 mt-0.5">{faction.tier3Label}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+                  <div className="text-xs font-mono-num text-slate-400">
+                    {owned
+                      ? `Đã sở hữu: Lv.${owned.level} · ${owned.awakening ?? 0}/${MAX_AWAKENING}★ · ${owned.shards} Mảnh`
+                      : inspectedAnimal.unlockHint ??
+                        (inspectedAnimal.shopPrice > 0
+                          ? `Mở bằng Gacha hoặc Cửa Hàng (${inspectedAnimal.shopPrice} Vàng)`
+                          : 'Chỉ nhận từ Sự Kiện Giới Hạn')}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {!owned && onGoToGacha && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectedAnimal(null);
+                          onGoToGacha(
+                            isChiikawa
+                              ? 'chiikawa'
+                              : inspectedAnimal.rarity === 'limited'
+                                ? 'limited'
+                                : 'pets'
+                          );
+                        }}
+                        className="pixel-btn px-4 py-2 rounded-lg bg-pink-500 text-slate-950 font-display font-bold text-xs cursor-pointer"
+                      >
+                        Đi Chiêu Mộ Ngay -&gt;
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setInspectedAnimal(null)}
+                      className="pixel-btn px-4 py-2 rounded-lg bg-slate-700 text-white font-display font-bold text-xs cursor-pointer"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 }

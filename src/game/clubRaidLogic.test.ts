@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { RAID_BOSSES } from './clubTypes';
 import {
   applyDamageWithShield,
+  CLUB_DISCONNECT_GRACE_MS,
   computeBossAttackDamage,
   computeClubBossMaxHp,
   computeClubMemberMaxHp,
   computeEffectiveBossDamage,
+  pruneDisconnectedClubMembers,
 } from './clubRaidLogic';
 
 test('computeClubBossMaxHp scales above base HP for stronger squads including Tier 4 boss', () => {
@@ -48,4 +50,30 @@ test('applyDamageWithShield absorbs damage into shield first before reducing HP'
 
   const fullBlock = applyDamageWithShield(1000, 300, 180);
   assert.deepEqual(fullBlock, { hp: 1000, shield: 120, absorbed: 180 });
+});
+
+test('pruneDisconnectedClubMembers keeps temporarily offline members within 180s grace and transfers host on expiry', () => {
+  const t0 = 1_000_000;
+  const members = [
+    { id: 'host', isHost: true, online: false, disconnectedAt: t0 },
+    { id: 'mate', isHost: false, online: true },
+  ];
+
+  // Still inside grace window (e.g. player switched tab or F5 refreshed)
+  const keptWithinGrace = pruneDisconnectedClubMembers(
+    members.map((m) => ({ ...m })),
+    t0 + 30_000
+  );
+  assert.equal(keptWithinGrace.length, 2);
+  assert.equal(keptWithinGrace[0].id, 'host');
+  assert.equal(keptWithinGrace[0].isHost, true);
+
+  // After 180s expiry, disconnected host is removed and online teammate becomes host
+  const prunedAfterExpiry = pruneDisconnectedClubMembers(
+    members.map((m) => ({ ...m })),
+    t0 + CLUB_DISCONNECT_GRACE_MS + 1000
+  );
+  assert.equal(prunedAfterExpiry.length, 1);
+  assert.equal(prunedAfterExpiry[0].id, 'mate');
+  assert.equal(prunedAfterExpiry[0].isHost, true);
 });

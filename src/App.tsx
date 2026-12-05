@@ -5,6 +5,7 @@ import {
   GachaPullItem,
   LimitedEventPullItem,
   PlayerProgress,
+  applyAwakenAnimal,
   applyLevelUpAnimal,
   applyMiniGameReward,
   buyAnimalFromShop,
@@ -41,6 +42,8 @@ import { GuideModal } from './components/GuideModal';
 import { AuthModal } from './components/AuthModal';
 
 const SAVE_KEY = 'pixel_critter_squad_save_v1';
+const SCREEN_SESSION_KEY = 'pixel_critter_screen_v1';
+const CAMP_TAB_SESSION_KEY = 'pixel_critter_camp_tab';
 
 type AppScreen = 'title' | 'camp' | 'battle';
 
@@ -116,6 +119,15 @@ export default function App() {
   const [screen, setScreen] = useState<AppScreen>(() => {
     if (urlFlags.autostart) return 'battle';
     if (urlFlags.clubCode) return 'camp';
+    if (typeof window !== 'undefined') {
+      try {
+        if (window.sessionStorage.getItem(SCREEN_SESSION_KEY) === 'camp') {
+          return 'camp';
+        }
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    }
     return 'title';
   });
   const [activeStageId, setActiveStageId] = useState<number>(1);
@@ -269,7 +281,7 @@ export default function App() {
     screen,
   ]);
 
-  // Sync body dataset state and BGM
+  // Sync body dataset state, session screen persistence, and BGM
   useEffect(() => {
     if (screen === 'title') {
       document.body.dataset.state = 'title';
@@ -277,6 +289,11 @@ export default function App() {
     } else if (screen === 'camp') {
       document.body.dataset.state = 'playing';
       audioEngine.playTheme('camp');
+      try {
+        window.sessionStorage.setItem(SCREEN_SESSION_KEY, 'camp');
+      } catch {
+        // Ignore sessionStorage errors
+      }
     }
   }, [screen]);
 
@@ -337,6 +354,12 @@ export default function App() {
     audioEngine.unlock();
     audioEngine.playSfx('level_up');
     setProgress((prev) => applyLevelUpAnimal(prev, animalId));
+  }, []);
+
+  const handleAwakenAnimal = useCallback((animalId: string) => {
+    audioEngine.unlock();
+    audioEngine.playSfx('gacha_win');
+    setProgress((prev) => applyAwakenAnimal(prev, animalId));
   }, []);
 
   const handleToggleSquad = useCallback((animalId: string) => {
@@ -552,6 +575,12 @@ export default function App() {
           cloudStatus={cloudStatus}
           onExitToTitle={() => {
             audioEngine.playSfx('click');
+            try {
+              window.sessionStorage.removeItem(SCREEN_SESSION_KEY);
+              window.sessionStorage.removeItem(CAMP_TAB_SESSION_KEY);
+            } catch {
+              // Ignore sessionStorage errors
+            }
             setScreen('title');
           }}
           onStartStage={handleStartStage}
@@ -565,6 +594,7 @@ export default function App() {
           onMiniGameReward={handleMiniGameReward}
           onBuyAnimal={handleBuyAnimal}
           onLevelUpAnimal={handleLevelUpAnimal}
+          onAwakenAnimal={handleAwakenAnimal}
           onToggleSquad={handleToggleSquad}
           onSpinWheel={handleSpinWheel}
           onClaimQuest={handleClaimQuest}

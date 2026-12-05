@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FastForward,
+  Flame,
+  HeartPulse,
   Home,
   LogOut,
   Pause,
@@ -23,9 +25,11 @@ import {
 import {
   CardModifiers,
   PlayerProgress,
+  SquadSynergySummary,
   aggregateCardModifiers,
   calculateDamage,
   computeAnimalStats,
+  computeSquadSynergies,
   drawRandomPowerCards,
 } from '../game/rules';
 import { getPixelSpriteCanvas } from '../game/pixelSprites';
@@ -80,6 +84,7 @@ interface AllyActor {
   slotIdx: number;
   def: AnimalDef;
   level: number;
+  awakening: number;
   x: number;
   y: number;
   hp: number;
@@ -145,6 +150,7 @@ interface EnemyActor {
 interface Projectile {
   active: boolean;
   fromAlly: boolean;
+  kind: 'orb' | 'arrow' | 'slash' | 'frost' | 'fire' | 'star';
   x: number;
   y: number;
   vx: number;
@@ -184,7 +190,7 @@ interface Particle {
 
 interface GroundVfx {
   active: boolean;
-  kind: 'ring' | 'meteor' | 'slash';
+  kind: 'ring' | 'meteor' | 'slash' | 'beam' | 'petal' | 'nova' | 'frost' | 'coin' | 'star';
   x: number;
   y: number;
   radius: number;
@@ -229,6 +235,13 @@ interface HudSnapshot {
   boss: { name: string; hp: number; maxHp: number; enraged: boolean } | null;
   pickedCards: PowerCardDef[];
   draftOptions: PowerCardDef[];
+  synergyLabel?: string;
+  tacticalSpells: {
+    rallyCd: number;
+    rallyMax: number;
+    meteorCd: number;
+    meteorMax: number;
+  };
   victoryOutcome?: {
     totalGoldEarned: number;
     firstClearBonus: number;
@@ -396,6 +409,9 @@ export function BattleArena({
     nextEnemyUid: number;
     pickedCards: PowerCardDef[];
     mods: CardModifiers;
+    synergy: SquadSynergySummary;
+    rallyCd: number;
+    meteorCd: number;
     draftOptions: PowerCardDef[];
     particles: Particle[];
     particleCursor: number;
@@ -434,6 +450,11 @@ export function BattleArena({
     const sim = simRef.current;
     if (!sim) return;
     const bossActor = sim.enemies.find((e) => e.alive && e.behavior === 'boss') ?? null;
+    const cdrTotal = Math.min(0.65, sim.mods.cdrPct + sim.synergy.cdrPct);
+    const synergyLabel =
+      sim.synergy.activeSynergies.length > 0
+        ? sim.synergy.activeSynergies.map((s) => `${s.name} (${s.count})`).join(' · ')
+        : undefined;
     setHud({
       phase: sim.phase,
       waveIndex: sim.waveIndex,
@@ -452,7 +473,7 @@ export function BattleArena({
         maxHp: Math.round(a.maxHp),
         shield: Math.round(a.shield),
         cooldownRemaining: Math.max(0, Number(a.cooldownRemaining.toFixed(1))),
-        cooldownMax: Math.max(2, Number((a.baseCooldown * (1 - sim.mods.cdrPct)).toFixed(1))),
+        cooldownMax: Math.max(2, Number((a.baseCooldown * (1 - cdrTotal)).toFixed(1))),
         alive: a.alive,
         buffed: a.atkBuffTimer > 0,
       })),
@@ -466,6 +487,13 @@ export function BattleArena({
         : null,
       pickedCards: [...sim.pickedCards],
       draftOptions: [...sim.draftOptions],
+      synergyLabel,
+      tacticalSpells: {
+        rallyCd: Math.max(0, Number(sim.rallyCd.toFixed(1))),
+        rallyMax: 14,
+        meteorCd: Math.max(0, Number(sim.meteorCd.toFixed(1))),
+        meteorMax: 18,
+      },
       victoryOutcome: sim.victoryOutcome,
       endlessOutcome: sim.endlessOutcome,
     });
@@ -485,7 +513,7 @@ export function BattleArena({
       const stageScaling =
         mode === 'endless'
           ? 0.95 + waveIdx * 0.34
-          : 1 + (stage.id - 1) * 0.42 + waveIdx * 0.14;
+          : 1 + (stage.id - 1) * 0.34 + waveIdx * 0.08;
       const groundTop = h * 0.48;
       const groundBot = h * 0.74;
 
@@ -522,12 +550,12 @@ export function BattleArena({
               mDef.baseAtk *
                 (mode === 'endless'
                   ? 0.9 + waveIdx * 0.25
-                  : 1 + (stage.id - 1) * 0.34 + waveIdx * 0.1) *
+                  : 1 + (stage.id - 1) * 0.28 + waveIdx * 0.06) *
                 diff.enemyAtkMult
             ),
             defStat: Math.round(
               mDef.baseDef *
-                (mode === 'endless' ? 1 + waveIdx * 0.18 : 1 + (stage.id - 1) * 0.25)
+                (mode === 'endless' ? 1 + waveIdx * 0.18 : 1 + (stage.id - 1) * 0.22)
             ),
             attackSpeed: Number((mDef.attackSpeed * diff.enemySpdMult).toFixed(2)),
             range: mDef.range,
@@ -559,7 +587,7 @@ export function BattleArena({
 
       sim.enemies = spawned;
 
-      // Reposition alive allies smoothly on left formation & apply start-of-wave cards
+      // Reposition alive allies smoothly on left formation & apply start-of-wave cards + faction wave heal
       const aliveAllies = sim.allies.filter((a) => a.alive);
       aliveAllies.forEach((a, idx) => {
         const isTank = a.def.role === 'tank';
@@ -567,8 +595,8 @@ export function BattleArena({
         a.x = w * (isTank ? 0.34 : 0.23) + (idx % 2) * 22;
         a.y = groundTop + laneT * (groundBot - groundTop);
         if (waveIdx > 0) {
-          const baseHealPct = mode === 'endless' ? 0.1 : 0;
-          const totalHealPct = sim.mods.waveHealPct + baseHealPct;
+          const baseHealPct = mode === 'endless' ? 0.1 : 0.05;
+          const totalHealPct = sim.mods.waveHealPct + sim.synergy.waveHealPct + baseHealPct;
           if (totalHealPct > 0) {
             a.hp = Math.min(a.maxHp, a.hp + a.maxHp * totalHealPct);
           }
@@ -588,29 +616,35 @@ export function BattleArena({
     const groundTop = h * 0.48;
     const groundBot = h * 0.74;
     const biscuitLv = progress.petBiscuitLevel ?? 0;
+    const synergy = computeSquadSynergies(progress.squad);
 
     const allies: AllyActor[] = progress.squad.map((id, idx) => {
       const def = getAnimalDef(id);
-      const level = progress.owned[id]?.level ?? 1;
-      const stats = computeAnimalStats(def, level, biscuitLv);
+      const ownedState = progress.owned[id];
+      const level = ownedState?.level ?? 1;
+      const awakening = ownedState?.awakening ?? 0;
+      const stats = computeAnimalStats(def, level, biscuitLv, awakening);
       const isTank = def.role === 'tank';
       const laneT = ((idx % 5) + 0.5) / 5;
+      const synergyHp = Math.round(stats.maxHp * (1 + synergy.hpPct));
+      const synergyAtk = Math.round(stats.atk * (1 + synergy.atkPct));
 
       return {
         slotIdx: idx,
         def,
         level,
+        awakening,
         x: w * (isTank ? 0.34 : 0.23) + (idx % 2) * 22,
         y: groundTop + laneT * (groundBot - groundTop),
-        hp: stats.maxHp,
-        maxHp: stats.maxHp,
+        hp: synergyHp,
+        maxHp: synergyHp,
         shield: 0,
-        atk: stats.atk,
-        defStat: stats.def,
+        atk: synergyAtk,
+        defStat: stats.def + synergy.defFlat,
         attackSpeed: stats.attackSpeed,
         range: stats.range,
         moveSpeed: stats.moveSpeed,
-        critChance: stats.critChance,
+        critChance: Math.min(0.9, stats.critChance + synergy.critPct),
         baseCooldown: stats.skillCooldown,
         cooldownRemaining: 0, // Ready at battle start so players can trigger skills right away
         attackTimer: 0.3 + idx * 0.12,
@@ -649,6 +683,9 @@ export function BattleArena({
       nextEnemyUid: 1,
       pickedCards: [],
       mods: aggregateCardModifiers([]),
+      synergy,
+      rallyCd: 0,
+      meteorCd: 0,
       draftOptions: [],
       particles: Array.from({ length: PARTICLE_POOL }, () => ({
         active: false,
@@ -666,6 +703,7 @@ export function BattleArena({
       projectiles: Array.from({ length: PROJECTILE_POOL }, () => ({
         active: false,
         fromAlly: true,
+        kind: 'orb',
         x: 0,
         y: 0,
         vx: 0,
@@ -777,16 +815,17 @@ export function BattleArena({
       const actor = sim.allies.find((a) => a.slotIdx === slotIdx);
       if (!actor || !actor.alive || actor.cooldownRemaining > 0) return;
 
-      const skillMult = 1 + sim.mods.skillPowerPct;
-      const maxCd = Math.max(2, actor.baseCooldown * (1 - sim.mods.cdrPct));
+      const skillMult = 1 + sim.mods.skillPowerPct + sim.synergy.skillPowerPct;
+      const maxCd = Math.max(2, actor.baseCooldown * (1 - Math.min(0.65, sim.mods.cdrPct + sim.synergy.cdrPct)));
       actor.cooldownRemaining = maxCd;
-      actor.lungeTimer = 0.25;
+      actor.lungeTimer = 0.28;
       sim.trauma = Math.min(1, sim.trauma + 0.32);
 
       const aliveAllies = sim.allies.filter((a) => a.alive);
       const aliveEnemies = sim.enemies.filter((e) => e.alive);
 
-      emitText(actor.x, actor.y - 36, actor.def.skillName.toUpperCase(), '#fef08a', 1.15);
+      emitVfx('nova', actor.x, actor.y, 48, actor.def.accentColor);
+      emitText(actor.x, actor.y - 38, actor.def.skillName.toUpperCase(), '#fef08a', 1.15);
 
       switch (actor.def.skillKind) {
         case 'shield_team': {
@@ -1081,13 +1120,14 @@ export function BattleArena({
         case 'maneki_fortune': {
           audioEngine.playSfx('coin');
           sim.battleGold += 6;
+          emitVfx('coin', actor.x, actor.y - 14, 48, '#fbbf24');
           emitText(actor.x, actor.y - 36, '+6 Vàng May Mắn!', '#fbbf24', 1.15);
           aliveAllies.forEach((ally) => {
             ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 6);
             ally.atkBuffPct = Math.max(ally.atkBuffPct, 0.35 * skillMult);
             ally.critBuffPct = Math.max(ally.critBuffPct, 0.25);
-            emitParticles(ally.x, ally.y, 8, '#fbbf24', 85, -35);
-            emitVfx('ring', ally.x, ally.y, 42, '#fbbf24');
+            emitParticles(ally.x, ally.y, 10, '#fbbf24', 90, -35);
+            emitVfx('coin', ally.x, ally.y, 38, '#fbbf24');
           });
           break;
         }
@@ -1097,7 +1137,7 @@ export function BattleArena({
           aliveAllies.forEach((ally) => {
             const shieldAmt = Math.round(ally.maxHp * 0.28 * skillMult);
             ally.shield += shieldAmt;
-            emitVfx('ring', ally.x, ally.y, 44, '#e2e8f0');
+            emitVfx('nova', ally.x, ally.y, 44, '#e2e8f0');
             emitText(ally.x, ally.y - 16, `+${shieldAmt} Khiên`, '#f8fafc', 1);
           });
           aliveEnemies.forEach((en) => {
@@ -1110,7 +1150,8 @@ export function BattleArena({
             en.hp -= damage;
             en.stunTimer = Math.max(en.stunTimer, 2.4);
             en.flashTimer = 0.09;
-            emitParticles(en.x, en.y, 10, '#f8fafc', 110, 90);
+            emitVfx('slash', en.x, en.y, 48, '#f8fafc');
+            emitParticles(en.x, en.y, 12, '#f8fafc', 120, 90);
             emitText(en.x, en.y - 16, `THÁI CỰC -${damage}`, '#e2e8f0', 1.1);
           });
           break;
@@ -1121,6 +1162,7 @@ export function BattleArena({
           sim.trauma = Math.min(1, sim.trauma + 0.45);
           const selfHeal = Math.round(actor.maxHp * 0.25 * skillMult);
           actor.hp = Math.min(actor.maxHp, actor.hp + selfHeal);
+          emitVfx('nova', actor.x, actor.y, 58, '#fb7185');
           emitText(actor.x, actor.y - 18, `+${selfHeal} HP`, '#fb7185', 1.05);
           aliveEnemies.forEach((en) => {
             const { damage, isCrit } = calculateDamage({
@@ -1133,8 +1175,8 @@ export function BattleArena({
             en.poisonTimer = Math.max(en.poisonTimer, 5);
             en.poisonDps = Math.max(en.poisonDps, Math.round(actor.atk * 0.8 * skillMult));
             en.flashTimer = 0.1;
-            emitVfx('meteor', en.x, en.y, 56, '#fb7185');
-            emitParticles(en.x, en.y, 14, '#f43f5e', 140, 110);
+            emitVfx('nova', en.x, en.y, 58, '#fb7185');
+            emitParticles(en.x, en.y, 16, '#f43f5e', 150, 100);
             emitText(en.x, en.y - 18, `CỬU VĨ -${damage}${isCrit ? '!' : ''}`, '#fda4af', 1.25);
           });
           break;
@@ -1148,7 +1190,7 @@ export function BattleArena({
             const shieldAmt = Math.round(ally.maxHp * 0.25 * skillMult);
             ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
             ally.shield += shieldAmt;
-            emitVfx('ring', ally.x, ally.y, 50, '#2dd4bf');
+            emitVfx('star', ally.x, ally.y, 50, '#2dd4bf');
             emitText(ally.x, ally.y - 18, `+${healAmt} HP`, '#5eead4', 1.1);
           });
           aliveEnemies.forEach((en) => {
@@ -1161,8 +1203,9 @@ export function BattleArena({
             en.hp -= damage;
             en.stunTimer = Math.max(en.stunTimer, 2.5);
             en.flashTimer = 0.12;
-            emitVfx('meteor', en.x, en.y, 72, '#2dd4bf');
-            emitParticles(en.x, en.y, 18, '#fde047', 160, 100);
+            emitVfx('beam', en.x, en.y, 68, '#2dd4bf');
+            emitVfx('star', en.x, en.y, 72, '#fde047');
+            emitParticles(en.x, en.y, 20, '#fde047', 170, 95);
             emitText(en.x, en.y - 22, `TINH TÚ -${damage}!`, '#5eead4', 1.35);
           });
           break;
@@ -1178,8 +1221,8 @@ export function BattleArena({
             ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 6);
             ally.atkBuffPct = Math.max(ally.atkBuffPct, 0.3 * skillMult);
             ally.defBuffPct = Math.max(ally.defBuffPct, 0.3);
-            emitParticles(ally.x, ally.y, 12, '#f9a8d4', 85, -30);
-            emitVfx('ring', ally.x, ally.y, 46, '#f9a8d4');
+            emitParticles(ally.x, ally.y, 14, '#f9a8d4', 90, -35);
+            emitVfx('petal', ally.x, ally.y, 48, '#f9a8d4');
             emitText(ally.x, ally.y - 18, `♪ +${healAmt} HP`, '#fbcfe8', 1.1);
           });
           break;
@@ -1203,8 +1246,9 @@ export function BattleArena({
             en.hp -= damage;
             en.stunTimer = Math.max(en.stunTimer, 2.3);
             en.flashTimer = 0.1;
-            emitVfx('slash', en.x, en.y, 50, '#38bdf8');
-            emitParticles(en.x, en.y, 12, '#bae6fd', 120, 100);
+            emitVfx('beam', en.x, en.y, 46, '#38bdf8');
+            emitVfx('slash', en.x, en.y, 50, '#bae6fd');
+            emitParticles(en.x, en.y, 14, '#bae6fd', 130, 100);
             emitText(en.x, en.y - 18, `SASUMATA -${damage}${isCrit ? '!' : ''}`, '#7dd3fc', 1.2);
           });
           break;
@@ -1217,7 +1261,7 @@ export function BattleArena({
             ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 5);
             ally.spdBuffPct = Math.max(ally.spdBuffPct, 0.45 * skillMult);
             ally.critBuffPct = Math.max(ally.critBuffPct, 0.25);
-            emitVfx('ring', ally.x, ally.y, 40, '#fde047');
+            emitVfx('star', ally.x, ally.y, 42, '#fde047');
           });
           aliveEnemies.forEach((en) => {
             const { damage, isCrit } = calculateDamage({
@@ -1230,14 +1274,66 @@ export function BattleArena({
             en.slowTimer = Math.max(en.slowTimer, 4);
             en.slowPct = Math.max(en.slowPct, 0.4);
             en.flashTimer = 0.1;
-            emitVfx('meteor', en.x, en.y, 62, '#fde047');
-            emitParticles(en.x, en.y, 16, '#fef08a', 160, 120);
+            emitVfx('nova', en.x, en.y, 62, '#fde047');
+            emitParticles(en.x, en.y, 18, '#fef08a', 170, 115);
             emitText(en.x, en.y - 20, `YAHA! -${damage}${isCrit ? '!' : ''}`, '#fde047', 1.3);
           });
           break;
         }
       }
 
+      syncHudNow();
+    },
+    [syncHudNow]
+  );
+
+  // Commander Tactical Support Spells: [Q] Cổ Vũ & [E] Sao Băng Chi Viện
+  const triggerTacticalSpell = useCallback(
+    (kind: 'rally' | 'meteor') => {
+      const sim = simRef.current;
+      if (!sim || sim.phase !== 'fighting') return;
+      const aliveAllies = sim.allies.filter((a) => a.alive);
+      const aliveEnemies = sim.enemies.filter((e) => e.alive);
+
+      if (kind === 'rally') {
+        if (sim.rallyCd > 0) return;
+        sim.rallyCd = 14;
+        audioEngine.playSfx('heal');
+        sim.trauma = Math.min(1, sim.trauma + 0.18);
+        aliveAllies.forEach((ally) => {
+          const healAmt = Math.round(ally.maxHp * 0.22);
+          ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+          ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 5);
+          ally.atkBuffPct = Math.max(ally.atkBuffPct, 0.25);
+          ally.spdBuffPct = Math.max(ally.spdBuffPct, 0.25);
+          emitVfx('petal', ally.x, ally.y, 46, '#4ade80');
+          emitParticles(ally.x, ally.y, 10, '#fde047', 85, -30);
+          emitText(ally.x, ally.y - 22, `CỔ VŨ +${healAmt} HP`, '#86efac', 1.05);
+        });
+      } else {
+        if (sim.meteorCd > 0) return;
+        sim.meteorCd = 18;
+        audioEngine.playSfx('skill');
+        sim.hitstop = 0.05;
+        sim.trauma = Math.min(1, sim.trauma + 0.55);
+        const leadAtk = aliveAllies.reduce((mx, a) => Math.max(mx, a.atk), 26);
+        aliveEnemies.forEach((en) => {
+          const { damage, isCrit } = calculateDamage({
+            rawAtk: 95 + leadAtk * 2.6,
+            targetDef: en.defStat * 0.65,
+            critChance: 0.25,
+            isCritRoll: Math.random(),
+          });
+          en.hp -= damage;
+          en.slowTimer = Math.max(en.slowTimer, 3.5);
+          en.slowPct = Math.max(en.slowPct, 0.35);
+          en.flashTimer = 0.1;
+          emitVfx('beam', en.x, en.y, 60, '#f97316');
+          emitVfx('star', en.x, en.y, 58, '#fde047');
+          emitParticles(en.x, en.y, 14, '#fb923c', 155, 110);
+          emitText(en.x, en.y - 20, `SAO BĂNG -${damage}${isCrit ? '!' : ''}`, '#fde047', 1.25);
+        });
+      }
       syncHudNow();
     },
     [syncHudNow]
@@ -1252,13 +1348,17 @@ export function BattleArena({
     };
   }, [initBattle, mode, stage.biome]);
 
-  // Keyboard shortcuts: 1-5 for skills, P/Escape for pause, M for mute
+  // Keyboard shortcuts: 1-5 for pet skills, Q/E for commander tactical spells, P/Escape for pause, M for mute
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const sim = simRef.current;
       if (!sim) return;
       if (e.key >= '1' && e.key <= '5') {
         triggerSkill(Number(e.key) - 1);
+      } else if (e.key === 'q' || e.key === 'Q') {
+        triggerTacticalSpell('rally');
+      } else if (e.key === 'e' || e.key === 'E') {
+        triggerTacticalSpell('meteor');
       } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
         if (sim.phase === 'fighting') {
           sim.phase = 'paused';
@@ -1275,7 +1375,7 @@ export function BattleArena({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onToggleMute, syncHudNow, triggerSkill]);
+  }, [onToggleMute, syncHudNow, triggerSkill, triggerTacticalSpell]);
 
   // Main 60fps Canvas Simulation & Render Loop
   useEffect(() => {
@@ -1320,6 +1420,8 @@ export function BattleArena({
         const dt = rawDt * speed;
         sim.time += dt;
         sim.elapsedSec += dt;
+        sim.rallyCd = Math.max(0, sim.rallyCd - dt);
+        sim.meteorCd = Math.max(0, sim.meteorCd - dt);
 
         const aliveAllies = sim.allies.filter((a) => a.alive);
         const aliveEnemies = sim.enemies.filter((e) => e.alive);
@@ -1365,7 +1467,7 @@ export function BattleArena({
           } else {
             a.attackTimer -= dt;
             if (a.attackTimer <= 0) {
-              const effSpd = a.attackSpeed * (1 + sim.mods.spdPct + a.spdBuffPct);
+              const effSpd = a.attackSpeed * (1 + sim.mods.spdPct + sim.synergy.spdPct + a.spdBuffPct);
               a.attackTimer = 1 / Math.max(0.3, effSpd);
               a.lungeTimer = 0.14;
 
@@ -1383,25 +1485,35 @@ export function BattleArena({
               });
 
               if (a.range > 120) {
-                // Spawn projectile
                 const proj = sim.projectiles.find((p) => !p.active);
                 if (proj) {
                   const ang = Math.atan2(target.y - a.y, target.x - a.x);
+                  const id = a.def.id;
+                  proj.kind =
+                    id === 'bunny' || id === 'duck'
+                      ? 'arrow'
+                      : id === 'penguin' || id === 'koi' || id === 'octopus'
+                        ? 'frost'
+                        : id === 'fox' || id === 'kitsune' || id === 'cat'
+                          ? 'fire'
+                          : id === 'usagi' || id === 'chiikawa' || id === 'celestial_dragon'
+                            ? 'star'
+                            : 'orb';
                   proj.active = true;
                   proj.fromAlly = true;
                   proj.x = a.x + 14;
                   proj.y = a.y - 6;
-                  proj.vx = Math.cos(ang) * 440;
-                  proj.vy = Math.sin(ang) * 440;
+                  proj.vx = Math.cos(ang) * 455;
+                  proj.vy = Math.sin(ang) * 455;
                   proj.targetUid = target.uid;
                   proj.damage = damage;
                   proj.isCrit = isCrit;
                   proj.color = a.def.accentColor;
-                  proj.size = 7;
+                  proj.size = isCrit ? 9 : 7;
                   proj.life = 1.4;
                 }
               } else {
-                // Melee hit directly
+                emitVfx('slash', target.x, target.y - 4, 24, a.def.accentColor);
                 applyHitToEnemy(sim, a, target, damage, isCrit);
               }
             }
@@ -1519,12 +1631,15 @@ export function BattleArena({
                   const ang = baseAng + offset;
                   proj.active = true;
                   proj.fromAlly = false;
+                  proj.kind = 'orb';
                   proj.x = e.x - 16;
                   proj.y = e.y - 8;
-                  proj.vx = Math.cos(ang) * 355;
-                  proj.vy = Math.sin(ang) * 355;
+                  proj.vx = Math.cos(ang) * 345;
+                  proj.vy = Math.sin(ang) * 345;
                   proj.targetUid = target.slotIdx;
-                  proj.damage = Math.round(e.atk * 0.85);
+                  proj.damage = Math.round(
+                    e.atk * (e.id === 'slime_king' || e.id === 'mushroom_king' ? 0.65 : 0.85)
+                  );
                   proj.isCrit = false;
                   proj.color = e.enraged ? '#ef4444' : e.accentColor;
                   proj.size = 9;
@@ -1536,6 +1651,7 @@ export function BattleArena({
                   const ang = Math.atan2(target.y - e.y, target.x - e.x);
                   proj.active = true;
                   proj.fromAlly = false;
+                  proj.kind = 'orb';
                   proj.x = e.x - 14;
                   proj.y = e.y - 6;
                   proj.vx = Math.cos(ang) * 340;
@@ -1603,7 +1719,7 @@ export function BattleArena({
             const outcome = onEndlessFinish?.({
               floorReached: sim.waveIndex,
               battleGoldCollected: sim.battleGold,
-              goldPctBonus: sim.mods.goldPct,
+              goldPctBonus: sim.mods.goldPct + sim.synergy.goldPct,
               kills: sim.kills,
               clearTimeSec: Math.round(sim.elapsedSec),
               pickedCardsCount: sim.pickedCards.length,
@@ -1822,7 +1938,7 @@ export function BattleArena({
       const outcome = onStageVictory({
         stageId: stage.id,
         battleGoldCollected: sim.battleGold,
-        goldPctBonus: sim.mods.goldPct,
+        goldPctBonus: sim.mods.goldPct + sim.synergy.goldPct,
         kills: sim.kills,
         clearTimeSec: Math.round(sim.elapsedSec),
         pickedCardsCount: sim.pickedCards.length,
@@ -2109,24 +2225,69 @@ export function BattleArena({
       }
     }
 
-    // Ground VFX rings/meteors/slashes
+    // Ground VFX rings/meteors/slashes/beams/petals/novas/coins/stars
     for (const v of sim.vfx) {
       if (!v.active) continue;
       const t = v.life / v.maxLife;
       ctx.save();
-      ctx.globalAlpha = 1 - t;
+      ctx.globalAlpha = Math.max(0, 1 - t);
       ctx.strokeStyle = v.color;
+      ctx.fillStyle = v.color;
       ctx.lineWidth = 4;
       if (v.kind === 'ring' || v.kind === 'meteor') {
         ctx.beginPath();
         ctx.arc(v.x, v.y, v.radius * (0.4 + t * 0.7), 0, Math.PI * 2);
         ctx.stroke();
+        if (v.kind === 'meteor') {
+          ctx.globalAlpha *= 0.25;
+          ctx.fill();
+        }
       } else if (v.kind === 'slash') {
+        const s = v.radius * 0.65;
         ctx.beginPath();
-        ctx.moveTo(v.x - 32, v.y - 32);
-        ctx.lineTo(v.x + 32, v.y + 32);
-        ctx.moveTo(v.x + 32, v.y - 32);
-        ctx.lineTo(v.x - 32, v.y + 32);
+        ctx.moveTo(v.x - s, v.y - s);
+        ctx.lineTo(v.x + s, v.y + s);
+        ctx.moveTo(v.x + s, v.y - s);
+        ctx.lineTo(v.x - s, v.y + s);
+        ctx.stroke();
+      } else if (v.kind === 'beam') {
+        const bw = Math.max(4, v.radius * 0.35 * (1 - t));
+        ctx.fillStyle = v.color;
+        ctx.globalAlpha *= 0.45;
+        ctx.fillRect(Math.round(v.x - bw), 0, Math.round(bw * 2), Math.round(v.y));
+        ctx.globalAlpha = 1 - t;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(v.x - bw * 0.4), 0, Math.round(bw * 0.8), Math.round(v.y));
+      } else if (v.kind === 'nova' || v.kind === 'star') {
+        const rays = v.kind === 'star' ? 8 : 10;
+        const rInner = v.radius * 0.25 * (1 + t);
+        const rOuter = v.radius * (0.45 + t * 0.8);
+        ctx.beginPath();
+        for (let r = 0; r < rays; r++) {
+          const ang = (r / rays) * Math.PI * 2 + t * 2.5;
+          ctx.moveTo(v.x + Math.cos(ang) * rInner, v.y + Math.sin(ang) * rInner);
+          ctx.lineTo(v.x + Math.cos(ang) * rOuter, v.y + Math.sin(ang) * rOuter);
+        }
+        ctx.stroke();
+      } else if (v.kind === 'petal' || v.kind === 'coin') {
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + t * 3;
+          const dist = v.radius * 0.55 * (0.3 + t * 0.7);
+          const px = Math.round(v.x + Math.cos(ang) * dist);
+          const py = Math.round(v.y - t * 28 + Math.sin(ang) * dist * 0.55);
+          ctx.fillRect(px - 3, py - 3, 6, 6);
+        }
+      } else if (v.kind === 'frost') {
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const px = v.x + Math.cos(ang) * v.radius * (0.4 + t * 0.5);
+          const py = v.y + Math.sin(ang) * v.radius * (0.4 + t * 0.5);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
         ctx.stroke();
       }
       ctx.restore();
@@ -2162,24 +2323,49 @@ export function BattleArena({
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.fillRect(Math.round(a.x - 22), Math.round(a.y + 24), 44, 8);
 
+        // Elemental rarity & awakening ground aura ring
+        if (a.alive) {
+          const hasRichAura =
+            a.awakening > 0 || a.def.rarity === 'epic' || a.def.rarity === 'legendary' || a.def.rarity === 'limited';
+          const pulse = 1 + Math.sin(realTime * 5 + a.slotIdx) * 0.08;
+          ctx.strokeStyle = a.def.accentColor;
+          ctx.globalAlpha = hasRichAura ? 0.8 : 0.4;
+          ctx.lineWidth = hasRichAura ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.ellipse(a.x, a.y + 26, 26 * pulse, 9 * pulse, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
         // Shield aura
         if (a.shield > 0 && a.alive) {
-          ctx.strokeStyle = 'rgba(253, 224, 71, 0.75)';
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(a.x, a.y, 34, 0, Math.PI * 2);
+          ctx.arc(a.x, a.y, 35, 0, Math.PI * 2);
           ctx.stroke();
         }
         // Buff aura
         if (a.atkBuffTimer > 0 && a.alive) {
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
           ctx.lineWidth = 2;
-          ctx.strokeRect(Math.round(a.x - 26), Math.round(a.y + 22), 52, 10);
+          ctx.strokeRect(Math.round(a.x - 27), Math.round(a.y + 21), 54, 11);
         }
 
         const bob = a.alive ? Math.sin(sim.time * 6 + a.slotIdx) * 2.5 : 0;
-        const lungeX = a.lungeTimer > 0 ? 10 : 0;
+        const lungeX = a.lungeTimer > 0 ? 11 : 0;
         if (sprite) {
+          // Motion afterimage ghost while lunging/casting
+          if (a.lungeTimer > 0.04 && a.alive) {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            ctx.drawImage(
+              sprite,
+              Math.round(a.x - sprite.width / 2 - 8),
+              Math.round(a.y - sprite.height / 2 + bob)
+            );
+            ctx.restore();
+          }
           ctx.drawImage(
             sprite,
             Math.round(a.x - sprite.width / 2 + lungeX),
@@ -2187,7 +2373,7 @@ export function BattleArena({
           );
         }
 
-        // Overhead mini HP bar
+        // Overhead mini HP bar & awakening stars
         if (a.alive) {
           const bw = 46;
           const bx = Math.round(a.x - bw / 2);
@@ -2199,6 +2385,12 @@ export function BattleArena({
           if (a.shield > 0) {
             ctx.fillStyle = '#fde047';
             ctx.fillRect(bx, by - 3, Math.min(bw, Math.round((a.shield / a.maxHp) * bw)), 2);
+          }
+          if (a.awakening > 0) {
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fde047';
+            ctx.fillText(`★${a.awakening}`, a.x, by - 6);
           }
         }
         ctx.restore();
@@ -2254,13 +2446,42 @@ export function BattleArena({
       }
     }
 
-    // Projectiles
+    // Stylized Projectiles with motion trails
     for (const p of sim.projectiles) {
       if (!p.active) continue;
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(Math.round(p.x - p.size / 2 - 1), Math.round(p.y - p.size / 2 - 1), p.size + 2, p.size + 2);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+      const trailX = p.x - p.vx * 0.025;
+      const trailY = p.y - p.vy * 0.025;
+      ctx.save();
+      ctx.strokeStyle = p.color;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = Math.max(3, p.size * 0.65);
+      ctx.beginPath();
+      ctx.moveTo(trailX, trailY);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      if (p.kind === 'arrow') {
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-7, -3, 14, 6);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-6, -2, 12, 4);
+      } else if (p.kind === 'star') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(p.x - p.size / 2 - 2), Math.round(p.y - 2), p.size + 4, 4);
+        ctx.fillRect(Math.round(p.x - 2), Math.round(p.y - p.size / 2 - 2), 4, p.size + 4);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(Math.round(p.x - p.size / 2 - 1), Math.round(p.y - p.size / 2 - 1), p.size + 2, p.size + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+      }
+      ctx.restore();
     }
 
     // Particles
@@ -2298,14 +2519,18 @@ export function BattleArena({
     sim.pickedCards.push(card);
     sim.mods = aggregateCardModifiers(sim.pickedCards);
 
-    // Immediate heal if Hearty Stew picked
+    // Immediate heal if Hearty Stew picked (preserving Awakening & Faction Synergy HP)
     if (card.effectType === 'hp_pct') {
       const biscuitLv = progress.petBiscuitLevel ?? 0;
       for (const a of sim.allies) {
         if (a.alive) {
           const oldMax = a.maxHp;
-          a.maxHp = Math.round(computeAnimalStats(a.def, a.level, biscuitLv).maxHp * (1 + sim.mods.hpPct));
-          a.hp = Math.min(a.maxHp, a.hp + (a.maxHp - oldMax) + a.maxHp * 0.2);
+          a.maxHp = Math.round(
+            computeAnimalStats(a.def, a.level, biscuitLv, a.awakening).maxHp *
+              (1 + sim.synergy.hpPct) *
+              (1 + sim.mods.hpPct)
+          );
+          a.hp = Math.min(a.maxHp, a.hp + Math.max(0, a.maxHp - oldMax) + a.maxHp * 0.2);
         }
       }
     }
@@ -2334,7 +2559,7 @@ export function BattleArena({
     const outcome = onStageVictory({
       stageId: stage.id,
       battleGoldCollected: sim.battleGold,
-      goldPctBonus: sim.mods.goldPct,
+      goldPctBonus: sim.mods.goldPct + sim.synergy.goldPct,
       kills: sim.kills,
       clearTimeSec: Math.round(sim.elapsedSec),
       pickedCardsCount: sim.pickedCards.length,
@@ -2411,8 +2636,16 @@ export function BattleArena({
             </div>
           )}
 
-          {/* Right: Speed, Mute, Pause */}
+          {/* Right: Synergy, Speed, Mute, Pause */}
           <div className="pointer-events-auto flex items-center gap-2">
+            {hud.synergyLabel && (
+              <div
+                data-testid="battle-synergy-badge"
+                className="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#141a29]/92 border-2 border-emerald-500/50 text-xs text-emerald-300 font-mono-num"
+              >
+                {hud.synergyLabel}
+              </div>
+            )}
             {hud.pickedCards.length > 0 && (
               <div className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#141a29]/92 border-2 border-[#34415e] text-xs text-sky-300 font-mono-num">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -2482,10 +2715,10 @@ export function BattleArena({
         </div>
       )}
 
-      {/* BOTTOM UNIFIED SKILL DOCK: Clickable Special Skills with Individual Cooldowns */}
+      {/* BOTTOM UNIFIED SKILL DOCK: Pet Skills [1-5] + Commander Tactical Spells [Q / E] */}
       {hud && (
         <div className="fixed inset-x-0 bottom-0 z-20 p-3 pointer-events-none flex justify-center">
-          <div className="pointer-events-auto flex flex-wrap items-stretch justify-center gap-2.5 max-w-5xl">
+          <div className="pointer-events-auto flex flex-wrap items-stretch justify-center gap-2 max-w-6xl">
             {hud.allies.map((a) => {
               const ready = a.alive && a.cooldownRemaining <= 0;
               const cdPct = a.cooldownMax > 0 ? Math.min(100, (a.cooldownRemaining / a.cooldownMax) * 100) : 0;
@@ -2502,7 +2735,7 @@ export function BattleArena({
                   }}
                   data-testid={`skill-btn-${a.slotIdx}`}
                   aria-label={`Tuyệt chiêu ${a.skillName} của ${a.name}`}
-                  className={`relative overflow-hidden rounded-xl p-2.5 w-44 md:w-48 text-left border-2 transition-transform cursor-pointer ${
+                  className={`relative overflow-hidden rounded-xl p-2.5 w-40 md:w-44 text-left border-2 transition-transform cursor-pointer ${
                     !a.alive
                       ? 'bg-slate-900/90 border-slate-700 opacity-50'
                       : ready
@@ -2518,9 +2751,9 @@ export function BattleArena({
                     />
                   )}
 
-                  <div className="relative z-10 flex items-center gap-2.5">
-                    <div className="relative shrink-0 w-11 h-11 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center">
-                      <PixelSpriteImg spriteId={a.id} alt={a.name} size={38} animate={a.alive} />
+                  <div className="relative z-10 flex items-center gap-2">
+                    <div className="relative shrink-0 w-10 h-10 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center">
+                      <PixelSpriteImg spriteId={a.id} alt={a.name} size={34} animate={a.alive} />
                       <span className="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-500 text-[10px] font-mono-num font-bold text-amber-300">
                         {a.slotIdx + 1}
                       </span>
@@ -2551,6 +2784,69 @@ export function BattleArena({
                 </button>
               );
             })}
+
+            {/* Commander Tactical Support Spells [Q] & [E] */}
+            <button
+              type="button"
+              disabled={hud.tacticalSpells.rallyCd > 0 || hud.phase !== 'fighting'}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                triggerTacticalSpell('rally');
+              }}
+              data-testid="spell-rally-btn"
+              aria-label="Phép bổ trợ Cổ Vũ"
+              className={`relative overflow-hidden rounded-xl p-2.5 w-36 text-left border-2 cursor-pointer ${
+                hud.tacticalSpells.rallyCd <= 0 && hud.phase === 'fighting'
+                  ? 'bg-emerald-950/90 border-emerald-400 text-white'
+                  : 'bg-[#141a29]/95 border-slate-700 text-slate-400'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <div className="relative w-9 h-9 rounded-lg bg-emerald-900/70 border border-emerald-500/60 flex items-center justify-center shrink-0">
+                  <HeartPulse className="w-5 h-5 text-emerald-300" />
+                  <span className="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded bg-slate-950 border border-emerald-500 text-[10px] font-mono-num font-bold text-emerald-300">
+                    Q
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-display font-bold truncate">Cổ Vũ</div>
+                  <div className="text-[11px] font-mono-num text-emerald-300 font-bold">
+                    {hud.tacticalSpells.rallyCd <= 0 ? '+HP & Công' : `Hồi ${hud.tacticalSpells.rallyCd}s`}
+                  </div>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={hud.tacticalSpells.meteorCd > 0 || hud.phase !== 'fighting'}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                triggerTacticalSpell('meteor');
+              }}
+              data-testid="spell-meteor-btn"
+              aria-label="Phép bổ trợ Sao Băng Chi Viện"
+              className={`relative overflow-hidden rounded-xl p-2.5 w-36 text-left border-2 cursor-pointer ${
+                hud.tacticalSpells.meteorCd <= 0 && hud.phase === 'fighting'
+                  ? 'bg-orange-950/90 border-orange-400 text-white'
+                  : 'bg-[#141a29]/95 border-slate-700 text-slate-400'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <div className="relative w-9 h-9 rounded-lg bg-orange-900/70 border border-orange-500/60 flex items-center justify-center shrink-0">
+                  <Flame className="w-5 h-5 text-orange-300" />
+                  <span className="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded bg-slate-950 border border-orange-500 text-[10px] font-mono-num font-bold text-orange-300">
+                    E
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-display font-bold truncate">Sao Băng</div>
+                  <div className="text-[11px] font-mono-num text-orange-300 font-bold">
+                    {hud.tacticalSpells.meteorCd <= 0 ? 'Dội Toàn Địch' : `Hồi ${hud.tacticalSpells.meteorCd}s`}
+                  </div>
+                </div>
+              </div>
+            </button>
           </div>
         </div>
       )}
