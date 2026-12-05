@@ -1,0 +1,182 @@
+{
+  "clubs": [
+    {
+      "code": "THUCUNG",
+      "name": "Biệt Đội Thú Cưng Vui Vẻ",
+      "bossTier": 1,
+      "chat": [
+        {
+          "id": "sys-1796403400244",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "capybara",
+          "text": "Chào mừng đến với Club \"Biệt Đội Thú Cưng Vui Vẻ\" (Mã: THUCUNG)! Mời bạn bè vào cùng săn Boss nhé.",
+          "isSystem": true,
+          "timestamp": 1796403400244
+        }
+      ]
+    },
+    {
+      "code": "MEOMEOBAKH",
+      "name": "Meomeobakhis1",
+      "bossTier": 1,
+      "chat": [
+        {
+          "id": "sys-1796403459569",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "capybara",
+          "text": "Chào mừng đến với Club \"Meomeobakhis1\" (Mã: MEOMEOBAKH)! Mời bạn bè vào cùng săn Boss nhé.",
+          "isSystem": true,
+          "timestamp": 1796403459569
+        },
+        {
+          "id": "1796403459569-g6u1l",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Meomeobakhi đã tham gia Club!",
+          "isSystem": true,
+          "timestamp": 1796403459569
+        },
+        {
+          "id": "1796403466045-x5b71",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Meomeobakhi đã rời khỏi phòng.",
+          "isSystem": true,
+          "timestamp": 1796403466045
+        },
+        {
+          "id": "1796403488943-ut08x",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Meomeobakhi đã tham gia Club!",
+          "isSystem": true,
+          "timestamp": 1796403488943
+        },
+        {
+          "id": "1796403506363-76se2",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "slime",
+          "text": "Bắt đầu săn Boss Vua Slime Khổng Lồ! Bấm chiêu [1]-[5] để tạo Combo!",
+          "isSystem": true,
+          "timestamp": 1796403506363
+        },
+        {
+          "id": "1796403518765-nt3gs",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "slime",
+          "text": "Chiến thắng! Cả Club đã hạ gục Vua Slime Khổng Lồ (+180 Vàng)!",
+          "isSystem": true,
+          "timestamp": 1796403518765
+        },
+        {
+          "id": "1796403526994-tw147",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Meomeobakhi đã rời khỏi phòng.",
+          "isSystem": true,
+          "timestamp": 1796403526994
+        },
+        {
+          "id": "1796403533535-m25p7",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Meomeobakhi đã tham gia Club!",
+          "isSystem": true,
+          "timestamp": 1796403533535
+        }
+      ]
+    }
+  ],
+  "worldChat": [
+    {
+      "id": "world-welcome-1796403400244",
+      "senderName": "Hệ Thống Thế Giới",
+      "avatarId": "koi",
+      "text": "Chào mừng các Chỉ Huy đến với Kênh Chat Thế Giới! Giao lưu, tìm đồng đội Club và khoe chiến tích Leo Tháp nhé.",
+      "isSystem": true,
+      "timestamp": 1796403400244
+    }
+  ],
+  "leaderboard": [
+    {
+      "playerId": "QC2OTTRwvneEMcpKcM04YESOpyH2",
+      "playerName": "Meomeobakhi",
+      "avatarId": "redpanda",
+      "bestEndlessFloor": 0,
+      "squadPower": 1062,
+      "clubBossKills": 2,
+      "totalKills": 63,
+      "updatedAt": 1796459463080
+    },
+    {
+      "playerId": "guest-9r259oe9",
+      "playerName": "Chỉ Huy #608",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796458554498
+    },
+    {
+      "playerId": "guest-n16km7iv",
+      "playerName": "Chỉ Huy #905",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796458591134
+    },
+    {
+      "playerId": "guest-rs22qcl8",
+      "playerName": "Chỉ Huy #928",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796458708101
+    },
+    {
+      "playerId": "guest-s8a5se7d",
+      "playerName": "Chỉ Huy #121",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796458776664
+    },
+    {
+      "playerId": "guest-yflgfitl",
+      "playerName": "Chỉ Huy #401",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796458841694
+    },
+    {
+      "playerId": "guest-qu5gy80k",
+      "playerName": "Chỉ Huy #224",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796458859444
+    },
+    {
+      "playerId": "guest-opm566ab",
+      "playerName": "Chỉ Huy #787",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 340,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796459501732
+    }
+  ]
+}

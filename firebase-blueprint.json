@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player account profile stored privately for the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Persistent cloud save state for a player's squad, gold, stages, quests, and gacha pity.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "gold": {
+          "type": "number"
+        },
+        "startingLuckyGold": {
+          "type": "number"
+        },
+        "pityCounter": {
+          "type": "number"
+        },
+        "highestUnlockedStage": {
+          "type": "integer"
+        },
+        "clearedStages": {
+          "type": "array"
+        },
+        "owned": {
+          "type": "object"
+        },
+        "squad": {
+          "type": "array"
+        },
+        "totalKills": {
+          "type": "number"
+        },
+        "totalGachaRolls": {
+          "type": "number"
+        },
+        "freeWheelSpins": {
+          "type": "number"
+        },
+        "claimedQuests": {
+          "type": "array"
+        },
+        "clubBossKills": {
+          "type": "number"
+        },
+        "bestEndlessFloor": {
+          "type": "integer"
+        },
+        "lastDailyCheckIn": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "dailyStreak": {
+          "type": "integer"
+        },
+        "difficulty": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "unlockedCards": {
+          "type": "array"
+        },
+        "eventRolls": {
+          "type": "integer"
+        },
+        "eventTickets": {
+          "type": "integer"
+        },
+        "junkScrap": {
+          "type": "integer"
+        },
+        "petBiscuitLevel": {
+          "type": "integer"
+        },
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "playerName",
+        "gold",
+        "startingLuckyGold",
+        "pityCounter",
+        "highestUnlockedStage",
+        "clearedStages",
+        "owned",
+        "squad",
+        "totalKills",
+        "totalGachaRolls",
+        "freeWheelSpins",
+        "claimedQuests",
+        "clubBossKills",
+        "bestEndlessFloor",
+        "lastDailyCheckIn",
+        "dailyStreak",
+        "difficulty",
+        "unlockedCards",
+        "eventRolls",
+        "eventTickets",
+        "junkScrap",
+        "petBiscuitLevel",
+        "schemaVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private player account profile isolated strictly to the owning UID."
+    },
+    "/saves/{userId}": {
+      "schema": "PlayerSave",
+      "description": "Cloud game progression state isolated strictly to the owning UID."
+    }
+  }
+}

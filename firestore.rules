@@ -1,0 +1,151 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'playerName', 'gold', 'startingLuckyGold', 'pityCounter',
+          'highestUnlockedStage', 'clearedStages', 'owned', 'squad',
+          'totalKills', 'totalGachaRolls', 'freeWheelSpins', 'claimedQuests',
+          'clubBossKills', 'bestEndlessFloor', 'lastDailyCheckIn', 'dailyStreak',
+          'difficulty', 'unlockedCards', 'eventRolls', 'eventTickets', 'junkScrap',
+          'petBiscuitLevel', 'schemaVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'playerName', 'gold', 'startingLuckyGold', 'pityCounter',
+          'highestUnlockedStage', 'clearedStages', 'owned', 'squad',
+          'totalKills', 'totalGachaRolls', 'freeWheelSpins', 'claimedQuests',
+          'clubBossKills', 'bestEndlessFloor', 'lastDailyCheckIn', 'dailyStreak',
+          'difficulty', 'unlockedCards', 'eventRolls', 'eventTickets', 'junkScrap',
+          'petBiscuitLevel', 'schemaVersion', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 40
+        && data.gold is number && data.gold >= 0 && data.gold <= 100000000
+        && data.startingLuckyGold is number && data.startingLuckyGold >= 0 && data.startingLuckyGold <= 10000
+        && data.pityCounter is number && data.pityCounter >= 0 && data.pityCounter <= 1000
+        && data.highestUnlockedStage is int && data.highestUnlockedStage >= 1 && data.highestUnlockedStage <= 50
+        && data.clearedStages is list && data.clearedStages.size() <= 50
+        && (data.clearedStages.size() == 0 || data.clearedStages[0] is int)
+        && data.owned is map && data.owned.size() >= 1 && data.owned.size() <= 50
+        && data.squad is list && data.squad.size() >= 1 && data.squad.size() <= 5
+        && data.squad[0] is string && data.squad[0].size() <= 40
+        && data.totalKills is number && data.totalKills >= 0 && data.totalKills <= 100000000
+        && data.totalGachaRolls is number && data.totalGachaRolls >= 0 && data.totalGachaRolls <= 10000000
+        && data.freeWheelSpins is number && data.freeWheelSpins >= 0 && data.freeWheelSpins <= 10000
+        && data.claimedQuests is list && data.claimedQuests.size() <= 50
+        && (data.claimedQuests.size() == 0 || (data.claimedQuests[0] is string && data.claimedQuests[0].size() <= 64))
+        && data.clubBossKills is number && data.clubBossKills >= 0 && data.clubBossKills <= 10000000
+        && data.bestEndlessFloor is int && data.bestEndlessFloor >= 0 && data.bestEndlessFloor <= 999
+        && data.lastDailyCheckIn is string && data.lastDailyCheckIn.size() <= 16
+        && data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 365
+        && data.difficulty is string && data.difficulty in ['normal', 'hard', 'nightmare', 'hell']
+        && data.unlockedCards is list && data.unlockedCards.size() >= 1 && data.unlockedCards.size() <= 50
+        && data.unlockedCards[0] is string && data.unlockedCards[0].size() <= 48
+        && data.eventRolls is int && data.eventRolls >= 0 && data.eventRolls <= 10000000
+        && data.eventTickets is int && data.eventTickets >= 0 && data.eventTickets <= 100000
+        && data.junkScrap is int && data.junkScrap >= 0 && data.junkScrap <= 1000000
+        && data.petBiscuitLevel is int && data.petBiscuitLevel >= 0 && data.petBiscuitLevel <= 100
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoURL', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /saves/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidPlayerSave(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidPlayerSave(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerName', 'gold', 'startingLuckyGold', 'pityCounter',
+          'highestUnlockedStage', 'clearedStages', 'owned', 'squad',
+          'totalKills', 'totalGachaRolls', 'freeWheelSpins', 'claimedQuests',
+          'clubBossKills', 'bestEndlessFloor', 'lastDailyCheckIn', 'dailyStreak',
+          'difficulty', 'unlockedCards', 'eventRolls', 'eventTickets', 'junkScrap',
+          'petBiscuitLevel', 'schemaVersion', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
