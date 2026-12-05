@@ -55,7 +55,6 @@ import { WorldChatPanel } from './WorldChatPanel';
 import { CollectionCodexPanel } from './CollectionCodexPanel';
 import { GachaHubPanel, GachaSubTab } from './GachaHubPanel';
 import { MiniGameArena } from './MiniGameArena';
-import { PWAInstallButton } from './PWAInstallModal';
 
 export type CampTab =
   | 'stages'
@@ -296,8 +295,6 @@ export function CampHub({
               LC {squadPower}
             </span>
           </div>
-
-          <PWAInstallButton compact />
 
           <button
             type="button"

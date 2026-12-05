@@ -39,7 +39,6 @@ import {
 } from './components/BattleArena';
 import { GuideModal } from './components/GuideModal';
 import { AuthModal } from './components/AuthModal';
-import { OfflineIndicator } from './components/PWAInstallModal';
 
 const SAVE_KEY = 'pixel_critter_squad_save_v1';
 
@@ -620,8 +619,6 @@ export default function App() {
           setProgress(loadLocalProgress(null));
         }}
       />
-
-      <OfflineIndicator />
     </>
   );
 }

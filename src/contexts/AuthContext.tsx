@@ -10,10 +10,12 @@ import {
 import {
   User,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
 } from 'firebase/auth';
@@ -39,12 +41,15 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [userVersion, setUserVersion] = useState(0);
   const [authReady, setAuthReady] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('guest');
 
   useEffect(() => {
+    void getRedirectResult(auth).catch(() => {});
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
+      setUserVersion((v) => v + 1);
       if (!nextUser) {
         setCloudStatus('guest');
       } else if (!nextUser.emailVerified) {
@@ -61,6 +66,15 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      const isTopLevelWindow = typeof window !== 'undefined' && window.self === window.top;
+      if (isTopLevelWindow && code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       throw new Error(mapAuthErrorMessage(error));
     }
   }, []);
@@ -80,7 +94,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         const cleanName = sanitizeDisplayName(displayName, 'Chỉ Huy Pixel');
         await updateProfile(cred.user, { displayName: cleanName });
         await sendEmailVerification(cred.user).catch(() => {});
-        setUser({ ...cred.user });
+        setUser(cred.user);
+        setUserVersion((v) => v + 1);
       } catch (error) {
         throw new Error(mapAuthErrorMessage(error));
       }
@@ -101,7 +116,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
     const updated = auth.currentUser;
-    setUser({ ...updated });
+    setUser(updated);
+    setUserVersion((v) => v + 1);
     if (updated.emailVerified) {
       setCloudStatus('syncing');
       return true;
@@ -126,8 +142,10 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       reloadUser,
       logout,
     }),
+    // userVersion ensures consumers observe in-place User mutations after updateProfile/reload
     [
       user,
+      userVersion,
       authReady,
       cloudStatus,
       signInWithGoogle,

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { BookOpen, Cloud, Play, UserCheck, Volume2, VolumeX } from 'lucide-react';
 import { getPixelSpriteCanvas } from '../game/pixelSprites';
-import { PWAInstallButton } from './PWAInstallModal';
 
 interface TitleScreenProps {
   onStart: () => void;
@@ -23,7 +22,6 @@ export function TitleScreen({
   disableShortcuts = false,
 }: TitleScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [pwaModalOpen, setPwaModalOpen] = useState(false);
 
   // Live Parallax Pixel Meadow World Tour with animated campfire & cute animals
   useEffect(() => {
@@ -174,7 +172,7 @@ export function TitleScreen({
     rafId = requestAnimationFrame(draw);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (disableShortcuts || pwaModalOpen) return;
+      if (disableShortcuts) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'Enter' || e.key === ' ') {
@@ -189,7 +187,7 @@ export function TitleScreen({
       window.removeEventListener('resize', resize);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [onStart, disableShortcuts, pwaModalOpen]);
+  }, [onStart, disableShortcuts]);
 
   return (
     <div className="relative w-full h-screen overflow-hidden select-none">
@@ -204,9 +202,8 @@ export function TitleScreen({
         }}
       />
 
-      {/* Top-right account, PWA install, and audio button */}
+      {/* Top-right account and audio button */}
       <div className="absolute top-4 left-4 right-4 md:left-auto md:right-6 z-20 flex flex-wrap items-center justify-end gap-2">
-        <PWAInstallButton onModalOpenChange={setPwaModalOpen} />
 
         <button
           type="button"

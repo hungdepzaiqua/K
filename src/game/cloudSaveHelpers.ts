@@ -214,6 +214,10 @@ export function mapAuthErrorMessage(error: unknown): string {
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code)
       : '';
+  const host =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : 'tên miền hiện tại';
   switch (code) {
     case 'auth/email-already-in-use':
       return 'Email này đã có tài khoản rồi. Hãy chuyển sang tab Đăng Nhập!';
@@ -225,13 +229,17 @@ export function mapAuthErrorMessage(error: unknown): string {
       return 'Mật khẩu quá ngắn, cần ít nhất 6 ký tự.';
     case 'auth/invalid-email':
       return 'Định dạng email không hợp lệ.';
+    case 'auth/unauthorized-domain':
+      return `Tên miền "${host}" chưa được cấp phép trong Firebase Console (Authentication → Settings → Authorized domains). Hãy thêm "${host}" vào danh sách đó để đăng nhập được!`;
     case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
       return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
     case 'auth/popup-blocked':
       return 'Trình duyệt đã chặn cửa sổ bật lên. Vui lòng cho phép popup để đăng nhập Google.';
     case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation':
     case 'auth/configuration-not-found':
-      return 'Đăng nhập Email/Mật khẩu chưa được bật trong Firebase Console. Bạn có thể dùng nút "Đăng nhập bằng Google" ngay bên trên!';
+      return 'Đăng nhập Email/Mật khẩu chưa được bật trong Firebase Console. Bạn có thể bấm nút "Đăng nhập bằng Google" bên trên hoặc bật Email/Password trong Firebase Console!';
     case 'auth/too-many-requests':
       return 'Bạn thao tác hơi nhanh. Vui lòng đợi một chút rồi thử lại.';
     case 'auth/network-request-failed':

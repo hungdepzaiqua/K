@@ -84,4 +84,5 @@ test('sanitizeDisplayName trims and falls back safely', () => {
 test('mapAuthErrorMessage returns helpful Vietnamese message', () => {
   assert.match(mapAuthErrorMessage({ code: 'auth/email-already-in-use' }), /đã có tài khoản/i);
   assert.match(mapAuthErrorMessage({ code: 'auth/operation-not-allowed' }), /Google/i);
+  assert.match(mapAuthErrorMessage({ code: 'auth/unauthorized-domain' }), /Authorized domains/i);
 });

@@ -140,7 +140,7 @@ export function AuthModal({
       aria-labelledby="auth-modal-title"
       data-testid="auth-modal"
     >
-      <div className="pixel-panel w-full max-w-md rounded-2xl p-6 space-y-5 border-2 border-amber-400/60 relative">
+      <div className="pixel-panel w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-5 border-2 border-amber-400/60 relative">
         <button
           type="button"
           onClick={onClose}
