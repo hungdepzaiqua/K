@@ -31,6 +31,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdminOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'duyquitdepzai@gmail.com';
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
@@ -48,7 +52,7 @@ service cloud.firestore {
 
     function isValidPlayerSave(data, userId) {
       return data.keys().hasAll([
-          'ownerId', 'playerName', 'gold', 'startingLuckyGold', 'pityCounter',
+          'ownerId', 'playerName', 'gold', 'ruby', 'startingLuckyGold', 'pityCounter',
           'highestUnlockedStage', 'clearedStages', 'owned', 'squad',
           'totalKills', 'totalGachaRolls', 'freeWheelSpins', 'claimedQuests',
           'clubBossKills', 'bestEndlessFloor', 'lastDailyCheckIn', 'dailyStreak',
@@ -56,12 +60,13 @@ service cloud.firestore {
           'petBiscuitLevel', 'schemaVersion', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'playerName', 'gold', 'startingLuckyGold', 'pityCounter',
+          'ownerId', 'playerName', 'gold', 'ruby', 'startingLuckyGold', 'pityCounter',
           'highestUnlockedStage', 'clearedStages', 'owned', 'squad',
           'totalKills', 'totalGachaRolls', 'freeWheelSpins', 'claimedQuests',
           'clubBossKills', 'bestEndlessFloor', 'lastDailyCheckIn', 'dailyStreak',
           'difficulty', 'unlockedCards', 'eventRolls', 'eventTickets', 'junkScrap',
-          'petBiscuitLevel', 'schemaVersion', 'createdAt', 'updatedAt'
+          'petBiscuitLevel', 'rankPoints', 'pvpWins', 'pvpLosses',
+          'schemaVersion', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string
         && data.ownerId == userId
@@ -70,6 +75,7 @@ service cloud.firestore {
         && data.playerName.size() >= 1
         && data.playerName.size() <= 40
         && data.gold is number && data.gold >= 0 && data.gold <= 100000000
+        && data.ruby is int && data.ruby >= 0 && data.ruby <= 1000000
         && data.startingLuckyGold is number && data.startingLuckyGold >= 0 && data.startingLuckyGold <= 10000
         && data.pityCounter is number && data.pityCounter >= 0 && data.pityCounter <= 1000
         && data.highestUnlockedStage is int && data.highestUnlockedStage >= 1 && data.highestUnlockedStage <= 50
@@ -94,6 +100,9 @@ service cloud.firestore {
         && data.eventTickets is int && data.eventTickets >= 0 && data.eventTickets <= 100000
         && data.junkScrap is int && data.junkScrap >= 0 && data.junkScrap <= 1000000
         && data.petBiscuitLevel is int && data.petBiscuitLevel >= 0 && data.petBiscuitLevel <= 100
+        && (!('rankPoints' in data) || (data.rankPoints is int && data.rankPoints >= 0 && data.rankPoints <= 99999))
+        && (!('pvpWins' in data) || (data.pvpWins is int && data.pvpWins >= 0 && data.pvpWins <= 1000000))
+        && (!('pvpLosses' in data) || (data.pvpLosses is int && data.pvpLosses >= 0 && data.pvpLosses <= 1000000))
         && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -131,19 +140,20 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
-        && isVerifiedUser()
+        && (isVerifiedUser() || isAdminOwner())
         && isOwner(userId)
         && isValidPlayerSave(incoming(), userId)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'playerName', 'gold', 'startingLuckyGold', 'pityCounter',
+          'playerName', 'gold', 'ruby', 'startingLuckyGold', 'pityCounter',
           'highestUnlockedStage', 'clearedStages', 'owned', 'squad',
           'totalKills', 'totalGachaRolls', 'freeWheelSpins', 'claimedQuests',
           'clubBossKills', 'bestEndlessFloor', 'lastDailyCheckIn', 'dailyStreak',
           'difficulty', 'unlockedCards', 'eventRolls', 'eventTickets', 'junkScrap',
-          'petBiscuitLevel', 'schemaVersion', 'updatedAt'
+          'petBiscuitLevel', 'rankPoints', 'pvpWins', 'pvpLosses',
+          'schemaVersion', 'updatedAt'
         ]);
       allow delete: if false;
     }

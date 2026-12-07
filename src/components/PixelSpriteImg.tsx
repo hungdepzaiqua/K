@@ -47,7 +47,7 @@ export function PixelSpriteImg({
       alt={alt}
       width={size}
       height={size}
-      className={`pixelated select-none ${className}`}
+      className={`select-none object-contain drop-shadow-[0_4px_8px_rgba(2,6,23,0.5)] ${className}`}
       style={{
         width: size,
         height: size,

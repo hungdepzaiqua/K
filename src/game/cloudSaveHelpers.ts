@@ -11,6 +11,7 @@ export interface CloudPlayerSaveFields {
   ownerId: string;
   playerName: string;
   gold: number;
+  ruby: number;
   startingLuckyGold: number;
   pityCounter: number;
   highestUnlockedStage: number;
@@ -31,6 +32,9 @@ export interface CloudPlayerSaveFields {
   eventTickets: number;
   junkScrap: number;
   petBiscuitLevel: number;
+  rankPoints: number;
+  pvpWins: number;
+  pvpLosses: number;
   schemaVersion: number;
 }
 
@@ -102,6 +106,7 @@ export function sanitizeProgressForCloud(
     ownerId,
     playerName: sanitizeDisplayName(progress.playerName, 'Chỉ Huy Pixel'),
     gold: clampInt(progress.gold, 0, 100_000_000, 0),
+    ruby: clampInt(progress.ruby, 0, 1_000_000, 0),
     startingLuckyGold: clampInt(progress.startingLuckyGold, 0, 10_000, 150),
     pityCounter: clampInt(progress.pityCounter, 0, 1_000, 0),
     highestUnlockedStage: clampInt(progress.highestUnlockedStage, 1, 50, 1),
@@ -125,6 +130,9 @@ export function sanitizeProgressForCloud(
     eventTickets: clampInt(progress.eventTickets, 0, 100_000, 0),
     junkScrap: clampInt(progress.junkScrap, 0, 1_000_000, 0),
     petBiscuitLevel: clampInt(progress.petBiscuitLevel, 0, 100, 0),
+    rankPoints: clampInt(progress.rankPoints, 0, 99_999, 1000),
+    pvpWins: clampInt(progress.pvpWins, 0, 1_000_000, 0),
+    pvpLosses: clampInt(progress.pvpLosses, 0, 1_000_000, 0),
     schemaVersion: CLOUD_SAVE_SCHEMA_VERSION,
   };
 }
@@ -138,6 +146,7 @@ export function hydrateProgressFromCloud(
       ...fallback,
       playerName: typeof raw.playerName === 'string' ? raw.playerName : fallback.playerName,
       gold: typeof raw.gold === 'number' ? raw.gold : fallback.gold,
+      ruby: typeof raw.ruby === 'number' ? raw.ruby : fallback.ruby,
       startingLuckyGold:
         typeof raw.startingLuckyGold === 'number' ? raw.startingLuckyGold : fallback.startingLuckyGold,
       pityCounter: typeof raw.pityCounter === 'number' ? raw.pityCounter : fallback.pityCounter,
@@ -180,6 +189,10 @@ export function hydrateProgressFromCloud(
       junkScrap: typeof raw.junkScrap === 'number' ? raw.junkScrap : fallback.junkScrap,
       petBiscuitLevel:
         typeof raw.petBiscuitLevel === 'number' ? raw.petBiscuitLevel : fallback.petBiscuitLevel,
+      rankPoints:
+        typeof raw.rankPoints === 'number' ? raw.rankPoints : (fallback.rankPoints ?? 1000),
+      pvpWins: typeof raw.pvpWins === 'number' ? raw.pvpWins : (fallback.pvpWins ?? 0),
+      pvpLosses: typeof raw.pvpLosses === 'number' ? raw.pvpLosses : (fallback.pvpLosses ?? 0),
     },
     'hydrated'
   );
@@ -187,6 +200,7 @@ export function hydrateProgressFromCloud(
   return {
     playerName: sanitized.playerName,
     gold: sanitized.gold,
+    ruby: sanitized.ruby,
     startingLuckyGold: sanitized.startingLuckyGold,
     pityCounter: sanitized.pityCounter,
     highestUnlockedStage: sanitized.highestUnlockedStage,
@@ -207,6 +221,9 @@ export function hydrateProgressFromCloud(
     eventTickets: sanitized.eventTickets,
     junkScrap: sanitized.junkScrap,
     petBiscuitLevel: sanitized.petBiscuitLevel,
+    rankPoints: sanitized.rankPoints,
+    pvpWins: sanitized.pvpWins,
+    pvpLosses: sanitized.pvpLosses,
   };
 }
 

@@ -12,6 +12,22 @@
           "text": "Chào mừng đến với Club \"Biệt Đội Thú Cưng Vui Vẻ\" (Mã: THUCUNG)! Mời bạn bè vào cùng săn Boss nhé.",
           "isSystem": true,
           "timestamp": 1796403400244
+        },
+        {
+          "id": "1796465445148-iy1ku",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Chỉ Huy #513 đã tham gia Club!",
+          "isSystem": true,
+          "timestamp": 1796465445148
+        },
+        {
+          "id": "1796465445235-6oq8z",
+          "senderName": "Hệ Thống Club",
+          "avatarId": "shiba",
+          "text": "Chỉ Huy #513 đã rời khỏi phòng.",
+          "isSystem": true,
+          "timestamp": 1796465445235
         }
       ]
     },
@@ -140,12 +156,32 @@
     {
       "playerId": "QC2OTTRwvneEMcpKcM04YESOpyH2",
       "playerName": "Meomeobakhi",
-      "avatarId": "redpanda",
-      "bestEndlessFloor": 0,
-      "squadPower": 1062,
+      "avatarId": "capybara",
+      "bestEndlessFloor": 25,
+      "squadPower": 7380,
       "clubBossKills": 2,
-      "totalKills": 63,
-      "updatedAt": 1796459463080
+      "totalKills": 834,
+      "updatedAt": 1796548567651
+    },
+    {
+      "playerId": "guest-0kbg3xf3",
+      "playerName": "Chỉ Huy #296",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 574,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796547277659
+    },
+    {
+      "playerId": "guest-v22yi43x",
+      "playerName": "Chỉ Huy #485",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 534,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796547210901
     },
     {
       "playerId": "guest-pqyj2y3a",
@@ -206,6 +242,216 @@
       "clubBossKills": 0,
       "totalKills": 0,
       "updatedAt": 1796464290091
+    },
+    {
+      "playerId": "guest-yqj6hn1b",
+      "playerName": "Chỉ Huy #513",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796465445093
+    },
+    {
+      "playerId": "guest-362xwoks",
+      "playerName": "Chỉ Huy #967",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796545144272
+    },
+    {
+      "playerId": "guest-wzncahme",
+      "playerName": "Chỉ Huy #162",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796545218553
+    },
+    {
+      "playerId": "guest-fgkl8pc5",
+      "playerName": "Chỉ Huy #875",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796545257257
+    },
+    {
+      "playerId": "guest-nq2oyeca",
+      "playerName": "Chỉ Huy #932",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796545415758
+    },
+    {
+      "playerId": "guest-5vfwtl4w",
+      "playerName": "Chỉ Huy #559",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796545503385
+    },
+    {
+      "playerId": "guest-ksd8vblc",
+      "playerName": "Chỉ Huy #224",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546212908
+    },
+    {
+      "playerId": "guest-p6bqjf91",
+      "playerName": "Chỉ Huy #417",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546238496
+    },
+    {
+      "playerId": "guest-sumvbctm",
+      "playerName": "Chỉ Huy #397",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546256897
+    },
+    {
+      "playerId": "guest-5saf76nt",
+      "playerName": "Chỉ Huy #544",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546292763
+    },
+    {
+      "playerId": "guest-ae42t2je",
+      "playerName": "Chỉ Huy #597",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546322969
+    },
+    {
+      "playerId": "guest-mvc71akb",
+      "playerName": "Chỉ Huy #890",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546387914
+    },
+    {
+      "playerId": "guest-92r7tbou",
+      "playerName": "Chỉ Huy #537",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796548564152
+    },
+    {
+      "playerId": "guest-gi5c1q8f",
+      "playerName": "Chỉ Huy #574",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796546908288
+    },
+    {
+      "playerId": "guest-jill7jbb",
+      "playerName": "Chỉ Huy #603",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796547010941
+    },
+    {
+      "playerId": "guest-t18p2w6v",
+      "playerName": "Chỉ Huy #124",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796547084023
+    },
+    {
+      "playerId": "guest-d7mtcvoi",
+      "playerName": "Chỉ Huy #923",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796547145863
+    },
+    {
+      "playerId": "guest-twjm18jg",
+      "playerName": "Chỉ Huy #797",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796548325555
+    },
+    {
+      "playerId": "guest-rkcrpot4",
+      "playerName": "Chỉ Huy #279",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796548408745
+    },
+    {
+      "playerId": "guest-zk89olpg",
+      "playerName": "Chỉ Huy #521",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796548491250
+    },
+    {
+      "playerId": "guest-fqkklloh",
+      "playerName": "Chỉ Huy #754",
+      "avatarId": "shiba",
+      "bestEndlessFloor": 0,
+      "squadPower": 362,
+      "clubBossKills": 0,
+      "totalKills": 0,
+      "updatedAt": 1796548561435
     },
     {
       "playerId": "guest-9r259oe9",
@@ -286,6 +532,167 @@
       "clubBossKills": 0,
       "totalKills": 0,
       "updatedAt": 1796461454077
+    }
+  ],
+  "pvpProfiles": [
+    {
+      "playerId": "QC2OTTRwvneEMcpKcM04YESOpyH2",
+      "playerName": "Meomeobakhi",
+      "avatarId": "capybara",
+      "squadPower": 7380,
+      "rankPoints": 1000,
+      "pvpWins": 0,
+      "pvpLosses": 0,
+      "biscuitLevel": 10,
+      "squad": [
+        {
+          "id": "capybara",
+          "level": 10,
+          "awakening": 5
+        },
+        {
+          "id": "maneki",
+          "level": 10,
+          "awakening": 5
+        },
+        {
+          "id": "kitsune",
+          "level": 10,
+          "awakening": 5
+        },
+        {
+          "id": "usagi",
+          "level": 10,
+          "awakening": 5
+        },
+        {
+          "id": "kungfu_panda",
+          "level": 10,
+          "awakening": 5
+        }
+      ],
+      "isBot": false,
+      "title": "Chỉ Huy Đấu Trường"
+    },
+    {
+      "playerId": "guest-92r7tbou",
+      "playerName": "Chỉ Huy #537",
+      "avatarId": "shiba",
+      "squadPower": 362,
+      "rankPoints": 1000,
+      "pvpWins": 0,
+      "pvpLosses": 0,
+      "biscuitLevel": 0,
+      "squad": [
+        {
+          "id": "shiba",
+          "level": 1,
+          "awakening": 0
+        },
+        {
+          "id": "bunny",
+          "level": 1,
+          "awakening": 0
+        }
+      ],
+      "isBot": false,
+      "title": "Chỉ Huy Đấu Trường"
+    },
+    {
+      "playerId": "guest-twjm18jg",
+      "playerName": "Chỉ Huy #797",
+      "avatarId": "shiba",
+      "squadPower": 362,
+      "rankPoints": 1000,
+      "pvpWins": 0,
+      "pvpLosses": 0,
+      "biscuitLevel": 0,
+      "squad": [
+        {
+          "id": "shiba",
+          "level": 1,
+          "awakening": 0
+        },
+        {
+          "id": "bunny",
+          "level": 1,
+          "awakening": 0
+        }
+      ],
+      "isBot": false,
+      "title": "Chỉ Huy Đấu Trường"
+    },
+    {
+      "playerId": "guest-rkcrpot4",
+      "playerName": "Chỉ Huy #279",
+      "avatarId": "shiba",
+      "squadPower": 362,
+      "rankPoints": 1000,
+      "pvpWins": 0,
+      "pvpLosses": 0,
+      "biscuitLevel": 0,
+      "squad": [
+        {
+          "id": "shiba",
+          "level": 1,
+          "awakening": 0
+        },
+        {
+          "id": "bunny",
+          "level": 1,
+          "awakening": 0
+        }
+      ],
+      "isBot": false,
+      "title": "Chỉ Huy Đấu Trường"
+    },
+    {
+      "playerId": "guest-zk89olpg",
+      "playerName": "Chỉ Huy #521",
+      "avatarId": "shiba",
+      "squadPower": 362,
+      "rankPoints": 1000,
+      "pvpWins": 0,
+      "pvpLosses": 0,
+      "biscuitLevel": 0,
+      "squad": [
+        {
+          "id": "shiba",
+          "level": 1,
+          "awakening": 0
+        },
+        {
+          "id": "bunny",
+          "level": 1,
+          "awakening": 0
+        }
+      ],
+      "isBot": false,
+      "title": "Chỉ Huy Đấu Trường"
+    },
+    {
+      "playerId": "guest-fqkklloh",
+      "playerName": "Chỉ Huy #754",
+      "avatarId": "shiba",
+      "squadPower": 362,
+      "rankPoints": 984,
+      "pvpWins": 0,
+      "pvpLosses": 1,
+      "biscuitLevel": 0,
+      "squad": [
+        {
+          "id": "shiba",
+          "level": 1,
+          "awakening": 0
+        },
+        {
+          "id": "bunny",
+          "level": 1,
+          "awakening": 0
+        }
+      ],
+      "isBot": false,
+      "title": "Chỉ Huy Đấu Trường"
     }
   ]
 }

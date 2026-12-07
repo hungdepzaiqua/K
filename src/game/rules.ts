@@ -1,6 +1,6 @@
 import {
   ANIMALS,
-  AnimalDef,
+  type AnimalDef,
   CARD_GACHA_MULTI_COST,
   CARD_GACHA_SINGLE_COST,
   CHIIKAWA_EVENT_FIFTY_COST,
@@ -9,29 +9,29 @@ import {
   CHIIKAWA_EVENT_SINGLE_COST,
   CHIIKAWA_EVENT_TEN_COST,
   CHIIKAWA_JUNK_ITEMS,
-  DifficultyId,
+  type DifficultyId,
   FACTIONS,
-  FactionId,
+  type FactionId,
   GACHA_MULTI_COST,
   GACHA_SINGLE_COST,
   JUNK_EVENT_ITEMS,
-  JunkEventItem,
+  type JunkEventItem,
   LIMITED_EVENT_FIFTY_COST,
   LIMITED_EVENT_PET_ID,
   LIMITED_EVENT_RATE,
   LIMITED_EVENT_SINGLE_COST,
   LIMITED_EVENT_TEN_COST,
   POWER_CARDS,
-  PowerCardDef,
+  type PowerCardDef,
   RARITY_CONFIG,
-  Rarity,
+  type Rarity,
   STAGES,
   STARTER_CARD_IDS,
   getAnimalDef,
   getDifficultyDef,
   getFactionDef,
   getPowerCardDef,
-} from './data';
+} from './data.ts';
 
 export interface OwnedAnimalState {
   id: string;
@@ -43,6 +43,7 @@ export interface OwnedAnimalState {
 export interface PlayerProgress {
   playerName: string;
   gold: number;
+  ruby: number;
   startingLuckyGold: number;
   pityCounter: number;
   highestUnlockedStage: number;
@@ -63,6 +64,37 @@ export interface PlayerProgress {
   eventTickets: number;
   junkScrap: number;
   petBiscuitLevel: number;
+  rankPoints?: number;
+  pvpWins?: number;
+  pvpLosses?: number;
+  adminMode?: boolean;
+  adminGodMode?: boolean;
+  adminOneHit?: boolean;
+}
+
+export const ADMIN_OWNER_EMAIL = 'duyquitdepzai@gmail.com';
+
+export function isOwnerAdmin(
+  user: { email?: string | null; emailVerified?: boolean } | null | undefined
+): boolean {
+  if (!user || !user.emailVerified || !user.email) return false;
+  return user.email.trim().toLowerCase() === ADMIN_OWNER_EMAIL;
+}
+
+export function stripAdminFlagsIfUnauthorized(
+  progress: PlayerProgress,
+  isOwner: boolean
+): PlayerProgress {
+  if (isOwner) return progress;
+  if (!progress.adminMode && !progress.adminGodMode && !progress.adminOneHit) {
+    return progress;
+  }
+  return {
+    ...progress,
+    adminMode: false,
+    adminGodMode: false,
+    adminOneHit: false,
+  };
 }
 
 export interface ComputedUnitStats {
@@ -124,6 +156,7 @@ export function createInitialProgress(rng: () => number = Math.random): PlayerPr
   return {
     playerName: `Chỉ Huy #${100 + Math.floor(rng() * 899)}`,
     gold: startingLuckyGold,
+    ruby: 0,
     startingLuckyGold,
     pityCounter: 0,
     highestUnlockedStage: 1,
@@ -147,6 +180,9 @@ export function createInitialProgress(rng: () => number = Math.random): PlayerPr
     eventTickets: 2,
     junkScrap: 0,
     petBiscuitLevel: 0,
+    rankPoints: 1000,
+    pvpWins: 0,
+    pvpLosses: 0,
   };
 }
 
@@ -1213,6 +1249,8 @@ export interface FunQuestDef {
   desc: string;
   target: number;
   rewardGold: number;
+  rewardRuby: number;
+  rewardTickets?: number;
   metric: (p: PlayerProgress) => number;
 }
 
@@ -1223,7 +1261,17 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Quay Gacha ít nhất 1 lần.',
     target: 1,
     rewardGold: 55,
+    rewardRuby: 5,
     metric: (p) => p.totalGachaRolls,
+  },
+  {
+    id: 'q_checkin_1',
+    title: 'Chỉ Huy Chăm Chỉ',
+    desc: 'Điểm danh nhận quà hàng ngày ít nhất 1 lần.',
+    target: 1,
+    rewardGold: 50,
+    rewardRuby: 5,
+    metric: (p) => p.dailyStreak ?? 0,
   },
   {
     id: 'q_stage_1',
@@ -1231,6 +1279,7 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Vượt qua Màn 1: Đồng Cỏ Bình Minh.',
     target: 1,
     rewardGold: 70,
+    rewardRuby: 8,
     metric: (p) => p.clearedStages.length,
   },
   {
@@ -1239,6 +1288,7 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Hạ gục tổng cộng 15 quái vật.',
     target: 15,
     rewardGold: 65,
+    rewardRuby: 6,
     metric: (p) => p.totalKills,
   },
   {
@@ -1247,15 +1297,54 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Nâng bất kỳ thú cưng nào lên Lv.3.',
     target: 3,
     rewardGold: 85,
+    rewardRuby: 8,
     metric: (p) => Math.max(...Object.values(p.owned).map((o) => o.level), 1),
   },
   {
-    id: 'q_club_boss',
-    title: 'Chiến Hữu Club Co-op',
-    desc: 'Đánh bại 1 Boss trong Club Co-op.',
+    id: 'q_aqua_1',
+    title: 'Bạn Bè Đại Dương',
+    desc: 'Sở hữu ít nhất 1 thú thủy sinh (Cá Chép, Cá Nóc, Bạch Tuộc, Cua Hoàng Đế hoặc Chim Cánh Cụt).',
     target: 1,
+    rewardGold: 85,
+    rewardRuby: 8,
+    metric: (p) =>
+      ['koi', 'puffer', 'octopus', 'king_crab', 'penguin'].some((id) => Boolean(p.owned[id])) ? 1 : 0,
+  },
+  {
+    id: 'q_biscuit_1',
+    title: 'Đầu Bếp Tiệm Bánh',
+    desc: 'Tái chế Đồ Dỏm để nướng Bánh Thú Cưng lên Lv.1.',
+    target: 1,
+    rewardGold: 70,
+    rewardRuby: 8,
+    metric: (p) => p.petBiscuitLevel ?? 0,
+  },
+  {
+    id: 'q_pets_6',
+    title: 'Biệt Đội Đông Đúc',
+    desc: 'Sưu tầm ít nhất 6 loài thú cưng khác nhau.',
+    target: 6,
     rewardGold: 110,
-    metric: (p) => p.clubBossKills ?? 0,
+    rewardRuby: 10,
+    metric: (p) => Object.keys(p.owned).length,
+  },
+  {
+    id: 'q_awaken_1',
+    title: 'Thức Tỉnh Sức Mạnh',
+    desc: 'Thức Tỉnh ít nhất ★1 cho bất kỳ thú cưng nào.',
+    target: 1,
+    rewardGold: 120,
+    rewardRuby: 12,
+    metric: (p) => Math.max(...Object.values(p.owned).map((o) => o.awakening ?? 0), 0),
+  },
+  {
+    id: 'q_stage_3',
+    title: 'Chinh Phục Màn 3',
+    desc: 'Vượt qua Màn 3: Bờ Biển San Hô.',
+    target: 1,
+    rewardGold: 120,
+    rewardRuby: 12,
+    metric: (p) => (p.clearedStages.includes(3) ? 1 : 0),
   },
   {
     id: 'q_endless_3',
@@ -1263,24 +1352,8 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Leo Tháp Vô Tận đạt ít nhất Tầng 3.',
     target: 3,
     rewardGold: 90,
+    rewardRuby: 10,
     metric: (p) => p.bestEndlessFloor ?? 0,
-  },
-  {
-    id: 'q_aqua_1',
-    title: 'Bạn Bè Đại Dương',
-    desc: 'Sở hữu ít nhất 1 thú thủy sinh (Cá Chép, Cá Nóc, Bạch Tuộc hoặc Cua Hoàng Đế).',
-    target: 1,
-    rewardGold: 85,
-    metric: (p) =>
-      ['koi', 'puffer', 'octopus', 'king_crab'].some((id) => Boolean(p.owned[id])) ? 1 : 0,
-  },
-  {
-    id: 'q_checkin_1',
-    title: 'Chỉ Huy Chăm Chỉ',
-    desc: 'Điểm danh nhận quà hàng ngày ít nhất 1 lần.',
-    target: 1,
-    rewardGold: 50,
-    metric: (p) => p.dailyStreak ?? 0,
   },
   {
     id: 'q_cards_8',
@@ -1288,6 +1361,7 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Mở khóa ít nhất 8 Thẻ Bài (từ Gacha Thẻ hoặc Vượt Màn).',
     target: 8,
     rewardGold: 95,
+    rewardRuby: 10,
     metric: (p) => (p.unlockedCards ?? STARTER_CARD_IDS).length,
   },
   {
@@ -1296,15 +1370,44 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Quay Sự Kiện Giới Hạn (Chiikawa hoặc Thần Long) ít nhất 10 lần.',
     target: 10,
     rewardGold: 80,
+    rewardRuby: 10,
     metric: (p) => p.eventRolls ?? 0,
   },
   {
-    id: 'q_biscuit_1',
-    title: 'Đầu Bếp Tiệm Bánh',
-    desc: 'Tái chế Đồ Dỏm để nướng Bánh Thú Cưng lên Lv.1.',
+    id: 'q_power_1000',
+    title: 'Đội Hình Tinh Nhuệ',
+    desc: 'Đạt Tổng Lực Chiến đội hình từ 1.000 trở lên.',
+    target: 1000,
+    rewardGold: 150,
+    rewardRuby: 15,
+    metric: (p) => computeSquadPower(p),
+  },
+  {
+    id: 'q_club_boss',
+    title: 'Chiến Hữu Club Co-op',
+    desc: 'Đánh bại 1 Boss trong Club Co-op.',
     target: 1,
-    rewardGold: 70,
-    metric: (p) => p.petBiscuitLevel ?? 0,
+    rewardGold: 110,
+    rewardRuby: 15,
+    metric: (p) => p.clubBossKills ?? 0,
+  },
+  {
+    id: 'q_stage_6',
+    title: 'Anh Hùng Rừng Sâu',
+    desc: 'Vượt qua Màn 6: Đỉnh Nham Thạch.',
+    target: 1,
+    rewardGold: 160,
+    rewardRuby: 15,
+    metric: (p) => (p.clearedStages.includes(6) ? 1 : 0),
+  },
+  {
+    id: 'q_endless_8',
+    title: 'Bá Chủ Tháp Vô Tận',
+    desc: 'Leo Tháp Vô Tận đạt ít nhất Tầng 8.',
+    target: 8,
+    rewardGold: 200,
+    rewardRuby: 20,
+    metric: (p) => p.bestEndlessFloor ?? 0,
   },
   {
     id: 'q_stage_10',
@@ -1312,6 +1415,7 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Vượt qua Màn 10: Tinh Vân Hoàng Đế.',
     target: 1,
     rewardGold: 180,
+    rewardRuby: 22,
     metric: (p) => (p.clearedStages.includes(10) ? 1 : 0),
   },
   {
@@ -1320,7 +1424,26 @@ export const FUN_QUESTS: FunQuestDef[] = [
     desc: 'Vượt qua Màn 12: Ngai Vàng Tối Thượng.',
     target: 1,
     rewardGold: 260,
+    rewardRuby: 35,
     metric: (p) => (p.clearedStages.includes(12) ? 1 : 0),
+  },
+  {
+    id: 'q_pvp_1',
+    title: 'Chiến Binh Đấu Trường',
+    desc: 'Giành chiến thắng 1 trận Đấu Rank, Đấu Thường hoặc Solo Bạn Bè.',
+    target: 1,
+    rewardGold: 95,
+    rewardRuby: 10,
+    metric: (p) => p.pvpWins ?? 0,
+  },
+  {
+    id: 'q_pvp_3',
+    title: 'Bá Chủ Đấu Trường',
+    desc: 'Giành chiến thắng tổng cộng 3 trận PvP Đấu Trường.',
+    target: 3,
+    rewardGold: 185,
+    rewardRuby: 18,
+    metric: (p) => p.pvpWins ?? 0,
   },
 ];
 
@@ -1332,8 +1455,180 @@ export function claimQuestReward(progress: PlayerProgress, questId: string): Pla
   return {
     ...progress,
     gold: progress.gold + q.rewardGold,
+    ruby: (progress.ruby ?? 0) + q.rewardRuby,
     claimedQuests: [...(progress.claimedQuests ?? []), questId],
   };
+}
+
+export interface RubyShopItemDef {
+  id: string;
+  name: string;
+  desc: string;
+  rubyCost: number;
+  badgeText: string;
+  kind: 'tickets' | 'scrap' | 'gold' | 'spins' | 'shards' | 'card';
+  amount: number;
+}
+
+export const RUBY_SHOP_ITEMS: RubyShopItemDef[] = [
+  {
+    id: 'ruby_spins_3',
+    name: '3 Lượt Quay May Mắn',
+    desc: 'Nhận ngay 3 lượt quay Vòng Quay May Mắn miễn phí.',
+    rubyCost: 6,
+    badgeText: '+3 Lượt Quay',
+    kind: 'spins',
+    amount: 3,
+  },
+  {
+    id: 'ruby_scrap_25',
+    name: 'Rương Đồ Dỏm Tái Chế',
+    desc: 'Nhận +25 Đồ Dỏm để nướng Bánh Thú Cưng tăng HP & ATK vĩnh viễn.',
+    rubyCost: 8,
+    badgeText: '+25 Đồ Dỏm',
+    kind: 'scrap',
+    amount: 25,
+  },
+  {
+    id: 'ruby_tickets_5',
+    name: 'Túi Vé Sự Kiện Giới Hạn',
+    desc: 'Nhận +5 Vé Sự Kiện dùng để săn Chiikawa (0,3%) hoặc Thần Long (0,01%).',
+    rubyCost: 10,
+    badgeText: '+5 Vé Sự Kiện',
+    kind: 'tickets',
+    amount: 5,
+  },
+  {
+    id: 'ruby_gold_350',
+    name: 'Kho Báu Hoàng Gia',
+    desc: 'Đổi Ruby lấy +350 Vàng để nâng cấp cấp độ và chiêu mộ thú.',
+    rubyCost: 10,
+    badgeText: '+350 Vàng',
+    kind: 'gold',
+    amount: 350,
+  },
+  {
+    id: 'ruby_shards_12',
+    name: 'Gói 12 Mảnh Linh Hồn',
+    desc: 'Tặng +12 Mảnh nâng cấp & Thức Tỉnh ★ cho Đội Trưởng đang ra trận.',
+    rubyCost: 12,
+    badgeText: '+12 Mảnh Đội Trưởng',
+    kind: 'shards',
+    amount: 12,
+  },
+  {
+    id: 'ruby_card_unlock',
+    name: 'Rương Thẻ Bài Mới Chưa Mở',
+    desc: 'Mở khóa chắc chắn 1 Thẻ Bài Chiến Thuật bạn chưa sở hữu.',
+    rubyCost: 18,
+    badgeText: '+1 Thẻ Mới',
+    kind: 'card',
+    amount: 1,
+  },
+];
+
+export function buyRubyShopItem(
+  progress: PlayerProgress,
+  itemId: string,
+  rng: () => number = Math.random
+): { nextProgress: PlayerProgress; detailText: string; error?: string } {
+  const item = RUBY_SHOP_ITEMS.find((x) => x.id === itemId);
+  if (!item) {
+    return { nextProgress: progress, detailText: '', error: 'Vật phẩm Ruby không tồn tại.' };
+  }
+  const currentRuby = progress.ruby ?? 0;
+  if (currentRuby < item.rubyCost) {
+    return {
+      nextProgress: progress,
+      detailText: '',
+      error: `Cần ${item.rubyCost} Ruby (hiện có ${currentRuby} Ruby). Hoàn thành thêm Nhiệm Vụ để nhận Ruby!`,
+    };
+  }
+
+  switch (item.kind) {
+    case 'tickets':
+      return {
+        nextProgress: {
+          ...progress,
+          ruby: currentRuby - item.rubyCost,
+          eventTickets: (progress.eventTickets ?? 0) + item.amount,
+        },
+        detailText: `Đã đổi ${item.rubyCost} Ruby lấy +${item.amount} Vé Sự Kiện!`,
+      };
+    case 'scrap':
+      return {
+        nextProgress: {
+          ...progress,
+          ruby: currentRuby - item.rubyCost,
+          junkScrap: (progress.junkScrap ?? 0) + item.amount,
+        },
+        detailText: `Đã đổi ${item.rubyCost} Ruby lấy +${item.amount} Đồ Dỏm!`,
+      };
+    case 'gold':
+      return {
+        nextProgress: {
+          ...progress,
+          ruby: currentRuby - item.rubyCost,
+          gold: progress.gold + item.amount,
+        },
+        detailText: `Đã đổi ${item.rubyCost} Ruby lấy +${item.amount} Vàng!`,
+      };
+    case 'spins':
+      return {
+        nextProgress: {
+          ...progress,
+          ruby: currentRuby - item.rubyCost,
+          freeWheelSpins: (progress.freeWheelSpins ?? 0) + item.amount,
+        },
+        detailText: `Đã đổi ${item.rubyCost} Ruby lấy +${item.amount} lượt Quay May Mắn!`,
+      };
+    case 'shards': {
+      const targetId =
+        progress.squad.find((id) => Boolean(progress.owned[id])) ?? Object.keys(progress.owned)[0];
+      if (!targetId || !progress.owned[targetId]) {
+        return {
+          nextProgress: progress,
+          detailText: '',
+          error: 'Chưa có thú cưng để nhận Mảnh!',
+        };
+      }
+      const petName = getAnimalDef(targetId).name;
+      return {
+        nextProgress: {
+          ...progress,
+          ruby: currentRuby - item.rubyCost,
+          owned: {
+            ...progress.owned,
+            [targetId]: {
+              ...progress.owned[targetId],
+              shards: (progress.owned[targetId].shards ?? 0) + item.amount,
+            },
+          },
+        },
+        detailText: `Đã đổi ${item.rubyCost} Ruby lấy +${item.amount} Mảnh cho ${petName}!`,
+      };
+    }
+    case 'card': {
+      const unlockedSet = new Set(progress.unlockedCards ?? STARTER_CARD_IDS);
+      const lockedCards = POWER_CARDS.filter((c) => !unlockedSet.has(c.id));
+      if (lockedCards.length === 0) {
+        return {
+          nextProgress: progress,
+          detailText: '',
+          error: 'Bạn đã mở khóa toàn bộ Thẻ Bài Chiến Thuật rồi!',
+        };
+      }
+      const picked = lockedCards[Math.floor(rng() * lockedCards.length)] ?? lockedCards[0];
+      return {
+        nextProgress: {
+          ...progress,
+          ruby: currentRuby - item.rubyCost,
+          unlockedCards: [...unlockedSet, picked.id],
+        },
+        detailText: `Đã đổi ${item.rubyCost} Ruby mở khóa Thẻ Bài mới: ${picked.name}!`,
+      };
+    }
+  }
 }
 
 export interface DailyCheckInReward {
@@ -1427,6 +1722,639 @@ export function recordEndlessProgress(
     bonusSpinEarned,
   };
 }
+
+export function recordPvPOutcome(
+  progress: PlayerProgress,
+  params: {
+    mode: 'ranked' | 'casual' | 'training' | 'friend';
+    won: boolean;
+    opponentRankPoints?: number;
+  }
+): {
+  nextProgress: PlayerProgress;
+  rankDelta: number;
+  rewardGold: number;
+  nextRankPoints: number;
+  excludedByAdmin: boolean;
+} {
+  const currentRank = Math.max(0, Math.floor(progress.rankPoints ?? 1000));
+  if (params.mode === 'training') {
+    return {
+      nextProgress: progress,
+      rankDelta: 0,
+      rewardGold: 0,
+      nextRankPoints: currentRank,
+      excludedByAdmin: false,
+    };
+  }
+
+  const excludedByAdmin = Boolean(progress.adminMode) && params.mode === 'ranked';
+  const rewardGold =
+    params.mode === 'ranked'
+      ? params.won
+        ? 75
+        : 20
+      : params.mode === 'friend'
+        ? params.won
+          ? 55
+          : 20
+        : params.won
+          ? 45
+          : 15;
+
+  let rankDelta = 0;
+  if (params.mode === 'ranked' && !excludedByAdmin) {
+    const oppRank = Math.max(0, Math.floor(params.opponentRankPoints ?? 1000));
+    const diff = oppRank - currentRank;
+    if (params.won) {
+      rankDelta = Math.max(18, Math.min(42, Math.round(28 + diff * 0.03)));
+    } else {
+      rankDelta = -Math.max(10, Math.min(24, Math.round(16 - diff * 0.02)));
+    }
+  }
+
+  const nextRankPoints = Math.max(0, currentRank + rankDelta);
+  const winsDelta = params.won && !excludedByAdmin ? 1 : 0;
+  const lossesDelta = !params.won && !excludedByAdmin ? 1 : 0;
+
+  return {
+    nextProgress: {
+      ...progress,
+      gold: progress.gold + rewardGold,
+      rankPoints: nextRankPoints,
+      pvpWins: (progress.pvpWins ?? 0) + winsDelta,
+      pvpLosses: (progress.pvpLosses ?? 0) + lossesDelta,
+    },
+    rankDelta,
+    rewardGold,
+    nextRankPoints,
+    excludedByAdmin,
+  };
+}
+
+export function adminToggleMode(progress: PlayerProgress, enabled?: boolean): PlayerProgress {
+  const nextMode = enabled !== undefined ? enabled : !progress.adminMode;
+  return {
+    ...progress,
+    adminMode: nextMode,
+    adminGodMode: nextMode ? progress.adminGodMode : false,
+    adminOneHit: nextMode ? progress.adminOneHit : false,
+  };
+}
+
+export function adminAddGold(progress: PlayerProgress, amount: number): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    gold: Math.max(0, Math.min(999_999_999, progress.gold + amount)),
+  };
+}
+
+export function adminAddTickets(progress: PlayerProgress, amount: number): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    eventTickets: Math.max(0, Math.min(99_999, (progress.eventTickets ?? 0) + amount)),
+  };
+}
+
+export function adminAddScrap(progress: PlayerProgress, amount: number): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    junkScrap: Math.max(0, Math.min(99_999, (progress.junkScrap ?? 0) + amount)),
+  };
+}
+
+export function adminUnlockAllPets(progress: PlayerProgress): PlayerProgress {
+  const nextOwned = { ...progress.owned };
+  for (const animal of ANIMALS) {
+    if (!nextOwned[animal.id]) {
+      nextOwned[animal.id] = { id: animal.id, level: 1, shards: 50, awakening: 0 };
+    } else {
+      nextOwned[animal.id] = {
+        ...nextOwned[animal.id],
+        shards: (nextOwned[animal.id].shards ?? 0) + 50,
+      };
+    }
+  }
+  return {
+    ...progress,
+    adminMode: true,
+    owned: nextOwned,
+  };
+}
+
+export function adminMaxSquad(progress: PlayerProgress): PlayerProgress {
+  const nextOwned = { ...progress.owned };
+  for (const id of progress.squad) {
+    if (nextOwned[id]) {
+      nextOwned[id] = {
+        ...nextOwned[id],
+        level: Math.max(nextOwned[id].level, 10),
+        awakening: 5,
+        shards: Math.max(nextOwned[id].shards, 100),
+      };
+    }
+  }
+  return {
+    ...progress,
+    adminMode: true,
+    owned: nextOwned,
+    petBiscuitLevel: Math.max(progress.petBiscuitLevel ?? 0, 10),
+  };
+}
+
+export function adminUnlockAllCards(progress: PlayerProgress): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    unlockedCards: POWER_CARDS.map((c) => c.id),
+  };
+}
+
+export function adminUnlockAllStages(progress: PlayerProgress): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    highestUnlockedStage: STAGES.length,
+    clearedStages: STAGES.map((s) => s.id),
+  };
+}
+
+export function adminToggleGodMode(progress: PlayerProgress): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    adminGodMode: !progress.adminGodMode,
+  };
+}
+
+export function adminToggleOneHit(progress: PlayerProgress): PlayerProgress {
+  return {
+    ...progress,
+    adminMode: true,
+    adminOneHit: !progress.adminOneHit,
+  };
+}
+
+export interface ComboChainBonus {
+  chainCount: number;
+  skillMult: number;
+  bonusGold: number;
+  label: string;
+}
+
+export function computeComboChainBonus(chainCount: number): ComboChainBonus {
+  const safeCount = Math.max(1, Math.min(8, Math.floor(chainCount)));
+  if (safeCount <= 1) {
+    return { chainCount: 1, skillMult: 1, bonusGold: 0, label: '' };
+  }
+  if (safeCount === 2) {
+    return {
+      chainCount: 2,
+      skillMult: 1.15,
+      bonusGold: 0,
+      label: 'LIÊN HOÀN x2 (+15% Uy Lực)',
+    };
+  }
+  if (safeCount === 3) {
+    return {
+      chainCount: 3,
+      skillMult: 1.3,
+      bonusGold: 2,
+      label: 'LIÊN HOÀN x3 (+30% Uy Lực · +2V)',
+    };
+  }
+  return {
+    chainCount: safeCount,
+    skillMult: Math.min(1.7, 1.3 + (safeCount - 3) * 0.15),
+    bonusGold: 5,
+    label: `SIÊU LIÊN HOÀN x${safeCount} (+${Math.round((Math.min(1.7, 1.3 + (safeCount - 3) * 0.15) - 1) * 100)}% · +5V)`,
+  };
+}
+
+export interface PetRaidSkillOutcome {
+  damage: number;
+  healAllies: number;
+  shieldAllies: number;
+  teamAtkBuffDelta: number;
+  armorBreakDelta: number;
+  bossStaggerSec: number;
+  comboGain: number;
+  eventKind: 'damage' | 'heal' | 'buff' | 'debuff';
+  color: string;
+  label: string;
+}
+
+export function computePetRaidSkillOutcome(params: {
+  animalId: string;
+  role: string;
+  skillName: string;
+  actorName: string;
+  actorPower: number;
+  currentCombo: number;
+  bossArmorBreakPct: number;
+}): PetRaidSkillOutcome {
+  const { animalId, role, skillName, actorName, actorPower, currentCombo, bossArmorBreakPct } = params;
+  const comboMult = 1 + Math.min(0.85, currentCombo * 0.05);
+  const armorFactor = 1 - Math.max(0.05, 0.3 * (1 - bossArmorBreakPct));
+  const rawDmg = (base: number) => Math.max(25, Math.round(base * comboMult * armorFactor));
+
+  switch (animalId) {
+    case 'shiba': {
+      const shieldAllies = Math.round(165 + actorPower * 0.28);
+      const damage = rawDmg(105 + actorPower * 0.45);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies,
+        teamAtkBuffDelta: 0.08,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0.6,
+        comboGain: 1,
+        eventKind: 'buff',
+        color: '#f59e0b',
+        label: `${actorName} (${skillName}) +${shieldAllies} Khiên & -${damage}!`,
+      };
+    }
+    case 'turtle': {
+      const shieldAllies = Math.round(145 + actorPower * 0.24);
+      const healAllies = Math.round(70 + actorPower * 0.14);
+      const damage = rawDmg(125 + actorPower * 0.5);
+      return {
+        damage,
+        healAllies,
+        shieldAllies,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0,
+        bossStaggerSec: 2.2,
+        comboGain: 1,
+        eventKind: 'buff',
+        color: '#38bdf8',
+        label: `${actorName} (${skillName}) Choáng Boss +${shieldAllies} Khiên!`,
+      };
+    }
+    case 'puffer': {
+      const shieldAllies = Math.round(180 + actorPower * 0.3);
+      const damage = rawDmg(135 + actorPower * 0.52);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.06,
+        bossStaggerSec: 1.0,
+        comboGain: 1,
+        eventKind: 'buff',
+        color: '#fde047',
+        label: `${actorName} (${skillName}) +${shieldAllies} Khiên & Gai -${damage}!`,
+      };
+    }
+    case 'kungfu_panda': {
+      const shieldAllies = Math.round(170 + actorPower * 0.28);
+      const damage = rawDmg(155 + actorPower * 0.6);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies,
+        teamAtkBuffDelta: 0.1,
+        armorBreakDelta: 0,
+        bossStaggerSec: 2.4,
+        comboGain: 1,
+        eventKind: 'buff',
+        color: '#f8fafc',
+        label: `${actorName} (${skillName}) Thái Cực Choáng & -${damage}!`,
+      };
+    }
+    case 'hachiware': {
+      const shieldAllies = Math.round(175 + actorPower * 0.28);
+      const damage = rawDmg(185 + actorPower * 0.68);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies,
+        teamAtkBuffDelta: 0.08,
+        armorBreakDelta: 0.08,
+        bossStaggerSec: 2.3,
+        comboGain: 1,
+        eventKind: 'buff',
+        color: '#38bdf8',
+        label: `${actorName} (${skillName}) Sasumata Choáng & +${shieldAllies} Khiên!`,
+      };
+    }
+    case 'froggy': {
+      const healAllies = Math.round(165 + actorPower * 0.28);
+      return {
+        damage: 0,
+        healAllies,
+        shieldAllies: Math.round(45 + actorPower * 0.08),
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0,
+        comboGain: 1,
+        eventKind: 'heal',
+        color: '#34d399',
+        label: `${actorName} (${skillName}) +${healAllies} HP & Thanh Lọc cả Club!`,
+      };
+    }
+    case 'koi': {
+      const healAllies = Math.round(135 + actorPower * 0.24);
+      const damage = rawDmg(105 + actorPower * 0.42);
+      return {
+        damage,
+        healAllies,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0.12,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0,
+        comboGain: 2,
+        eventKind: 'heal',
+        color: '#fb923c',
+        label: `${actorName} (${skillName}) +${healAllies} HP, +2 Combo & -${damage}!`,
+      };
+    }
+    case 'capybara': {
+      const healAllies = Math.round(155 + actorPower * 0.26);
+      const shieldAllies = Math.round(135 + actorPower * 0.22);
+      return {
+        damage: 0,
+        healAllies,
+        shieldAllies,
+        teamAtkBuffDelta: 0.15,
+        armorBreakDelta: 0,
+        bossStaggerSec: 1.0,
+        comboGain: 1,
+        eventKind: 'heal',
+        color: '#fbbf24',
+        label: `${actorName} (${skillName}) +${healAllies} HP, +${shieldAllies} Khiên & +15% Công!`,
+      };
+    }
+    case 'chiikawa': {
+      const healAllies = Math.round(170 + actorPower * 0.28);
+      const shieldAllies = Math.round(145 + actorPower * 0.24);
+      return {
+        damage: 0,
+        healAllies,
+        shieldAllies,
+        teamAtkBuffDelta: 0.14,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0.8,
+        comboGain: 2,
+        eventKind: 'heal',
+        color: '#f9a8d4',
+        label: `${actorName} (${skillName}) Hồi ${healAllies} HP + ${shieldAllies} Khiên cả Club!`,
+      };
+    }
+    case 'duck': {
+      const damage = rawDmg(95 + actorPower * 0.4);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0.18,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0.8,
+        comboGain: 2,
+        eventKind: 'buff',
+        color: '#facc15',
+        label: `${actorName} (${skillName}) +18% Công toàn Club & -${damage}!`,
+      };
+    }
+    case 'hamster': {
+      const damage = rawDmg(115 + actorPower * 0.45);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: Math.round(60 + actorPower * 0.1),
+        teamAtkBuffDelta: 0.15,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0,
+        comboGain: 3,
+        eventKind: 'buff',
+        color: '#f59e0b',
+        label: `${actorName} (${skillName}) +3 Combo, +15% Công & -${damage}!`,
+      };
+    }
+    case 'maneki': {
+      const damage = rawDmg(135 + actorPower * 0.58);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0.2,
+        armorBreakDelta: 0.05,
+        bossStaggerSec: 0,
+        comboGain: 3,
+        eventKind: 'buff',
+        color: '#fbbf24',
+        label: `${actorName} (${skillName}) +20% Công, +3 Combo & Mưa Xu -${damage}!`,
+      };
+    }
+    case 'cat': {
+      const damage = rawDmg(125 + actorPower * 0.56);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.18,
+        bossStaggerSec: 0.5,
+        comboGain: 1,
+        eventKind: 'debuff',
+        color: '#a855f7',
+        label: `${actorName} (${skillName}) Phá 18% Giáp & Độc -${damage}!`,
+      };
+    }
+    case 'octopus': {
+      const damage = rawDmg(135 + actorPower * 0.6);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.22,
+        bossStaggerSec: 1.5,
+        comboGain: 1,
+        eventKind: 'debuff',
+        color: '#c084fc',
+        label: `${actorName} (${skillName}) Phá 22% Giáp, Trì hoãn Boss & -${damage}!`,
+      };
+    }
+    case 'penguin': {
+      const damage = rawDmg(130 + actorPower * 0.58);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.1,
+        bossStaggerSec: 2.6,
+        comboGain: 1,
+        eventKind: 'debuff',
+        color: '#7dd3fc',
+        label: `${actorName} (${skillName}) Đóng Băng Boss (-2.6s tụ lực) & -${damage}!`,
+      };
+    }
+    case 'bunny': {
+      const damage = rawDmg(165 + actorPower * 0.78);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.1,
+        bossStaggerSec: 0.7,
+        comboGain: 1,
+        eventKind: 'damage',
+        color: '#fb923c',
+        label: `${actorName} (${skillName}) Mưa Tên & Phá 10% Giáp -${damage}!`,
+      };
+    }
+    case 'redpanda': {
+      const damage = rawDmg(185 + actorPower * 0.88);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.08,
+        bossStaggerSec: 0,
+        comboGain: 2,
+        eventKind: 'damage',
+        color: '#ef4444',
+        label: `${actorName} (${skillName}) 3 Thiên Thạch Hỏa -${damage}!`,
+      };
+    }
+    case 'fox': {
+      const damage = rawDmg(195 + actorPower * 0.94);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0.08,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0,
+        comboGain: 2,
+        eventKind: 'damage',
+        color: '#e2e8f0',
+        label: `${actorName} (${skillName}) 4 Nhát Chí Mạng -${damage}!`,
+      };
+    }
+    case 'king_crab': {
+      // Armor piercing ignores half of Boss armor!
+      const piercedFactor = 1 - Math.max(0.03, 0.15 * (1 - bossArmorBreakPct));
+      const damage = Math.max(35, Math.round((190 + actorPower * 0.92) * comboMult * piercedFactor));
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.14,
+        bossStaggerSec: 1.2,
+        comboGain: 1,
+        eventKind: 'damage',
+        color: '#f43f5e',
+        label: `${actorName} (${skillName}) Xuyên Giáp -${damage}!`,
+      };
+    }
+    case 'kitsune': {
+      const piercedFactor = 1 - Math.max(0.03, 0.18 * (1 - bossArmorBreakPct));
+      const damage = Math.max(40, Math.round((215 + actorPower * 0.98) * comboMult * piercedFactor));
+      const healAllies = Math.round(80 + actorPower * 0.15);
+      return {
+        damage,
+        healAllies,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0.12,
+        bossStaggerSec: 0,
+        comboGain: 2,
+        eventKind: 'damage',
+        color: '#fb7185',
+        label: `${actorName} (${skillName}) Cửu Vĩ Thiên Hỏa -${damage}!`,
+      };
+    }
+    case 'celestial_dragon': {
+      const damage = rawDmg(255 + actorPower * 1.12);
+      const healAllies = Math.round(135 + actorPower * 0.22);
+      const shieldAllies = Math.round(145 + actorPower * 0.24);
+      return {
+        damage,
+        healAllies,
+        shieldAllies,
+        teamAtkBuffDelta: 0.15,
+        armorBreakDelta: 0.15,
+        bossStaggerSec: 2.5,
+        comboGain: 3,
+        eventKind: 'damage',
+        color: '#2dd4bf',
+        label: `${actorName} (${skillName}) Tinh Tú Hủy Diệt -${damage} + Khiên/Hồi!`,
+      };
+    }
+    case 'usagi': {
+      const damage = rawDmg(235 + actorPower * 1.05);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0.12,
+        armorBreakDelta: 0.1,
+        bossStaggerSec: 1.4,
+        comboGain: 3,
+        eventKind: 'damage',
+        color: '#fde047',
+        label: `${actorName} (${skillName}) Yaha! Pháo Nổ -${damage}!`,
+      };
+    }
+    default: {
+      if (role === 'healer') {
+        const healAllies = Math.round(140 + actorPower * 0.25);
+        return {
+          damage: 0,
+          healAllies,
+          shieldAllies: 0,
+          teamAtkBuffDelta: 0,
+          armorBreakDelta: 0,
+          bossStaggerSec: 0,
+          comboGain: 1,
+          eventKind: 'heal',
+          color: '#4ade80',
+          label: `${actorName} (${skillName}) +${healAllies} HP cả Club`,
+        };
+      }
+      if (role === 'tank') {
+        const shieldAllies = Math.round(160 + actorPower * 0.28);
+        return {
+          damage: 0,
+          healAllies: 0,
+          shieldAllies,
+          teamAtkBuffDelta: 0,
+          armorBreakDelta: 0,
+          bossStaggerSec: 0.8,
+          comboGain: 1,
+          eventKind: 'buff',
+          color: '#38bdf8',
+          label: `${actorName} (${skillName}) +${shieldAllies} Khiên cả Club`,
+        };
+      }
+      const damage = rawDmg(160 + actorPower * 0.85);
+      return {
+        damage,
+        healAllies: 0,
+        shieldAllies: 0,
+        teamAtkBuffDelta: 0,
+        armorBreakDelta: 0,
+        bossStaggerSec: 0,
+        comboGain: 1,
+        eventKind: 'damage',
+        color: '#fde047',
+        label: `${actorName} (${skillName}) -${damage}!`,
+      };
+    }
+  }
+}
+
 
 
 

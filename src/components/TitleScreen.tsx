@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { BookOpen, Cloud, Play, UserCheck, Volume2, VolumeX } from 'lucide-react';
-import { getPixelSpriteCanvas } from '../game/pixelSprites';
+import { getHdSpriteCanvas } from '../game/pixelSprites';
+import titleSanctuaryImg from '../assets/images/title_sanctuary_128_1796544773922.jpg';
 
 interface TitleScreenProps {
   onStart: () => void;
@@ -23,7 +24,7 @@ export function TitleScreen({
 }: TitleScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Live Parallax Pixel Meadow World Tour with animated campfire & cute animals
+  // Foreground 128-bit HD Character Showcase & Volumetric Firefly Layer
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -34,24 +35,19 @@ export function TitleScreen({
     let time = 0;
     let lastTs = performance.now();
 
-    const clouds = [
-      { x: 120, y: 80, w: 92, speed: 12 },
-      { x: 460, y: 58, w: 120, speed: 9 },
-      { x: 860, y: 95, w: 104, speed: 14 },
-      { x: 1200, y: 66, w: 86, speed: 10 },
-    ];
-
-    const fireflies = Array.from({ length: 18 }, (_, i) => ({
-      x: (i * 97) % 1440,
-      y: 240 + ((i * 53) % 340),
-      phase: i * 0.8,
+    const fireflies = Array.from({ length: 24 }, (_, i) => ({
+      x: (i * 113) % 1440,
+      y: 180 + ((i * 67) % 480),
+      phase: i * 0.75,
+      size: 2.5 + (i % 3) * 1.4,
     }));
 
     const showcaseAnimals = [
-      { id: 'shiba', x: 0.62, y: 0.71, flip: true },
-      { id: 'bunny', x: 0.71, y: 0.68, flip: true },
-      { id: 'froggy', x: 0.79, y: 0.73, flip: true },
-      { id: 'capybara', x: 0.87, y: 0.69, flip: true },
+      { id: 'shiba', x: 0.56, y: 0.76, flip: true, scale: 82 },
+      { id: 'bunny', x: 0.65, y: 0.72, flip: true, scale: 78 },
+      { id: 'chiikawa', x: 0.73, y: 0.78, flip: true, scale: 76 },
+      { id: 'froggy', x: 0.82, y: 0.75, flip: true, scale: 76 },
+      { id: 'capybara', x: 0.9, y: 0.72, flip: true, scale: 84 },
     ];
 
     const resize = () => {
@@ -68,102 +64,69 @@ export function TitleScreen({
 
       const w = canvas.width;
       const h = canvas.height;
-      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      // Pixel sky bands (warm twilight-to-dawn sky with calm negative space on left)
-      const skyColors = ['#1b2845', '#274060', '#3d5a80', '#638475', '#98c1a9'];
-      const bandH = Math.ceil((h * 0.66) / skyColors.length);
-      skyColors.forEach((col, i) => {
-        ctx.fillStyle = col;
-        ctx.fillRect(0, i * bandH, w, bandH + 2);
-      });
+      // Soft warm radial glow near right sanctuary campfire
+      const glowX = Math.round(w * 0.74);
+      const glowY = Math.round(h * 0.68);
+      const pulseR = 220 + Math.sin(time * 2.2) * 18;
+      const fireGrad = ctx.createRadialGradient(glowX, glowY, 12, glowX, glowY, pulseR);
+      fireGrad.addColorStop(0, 'rgba(251, 191, 36, 0.24)');
+      fireGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.08)');
+      fireGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = fireGrad;
+      ctx.beginPath();
+      ctx.arc(glowX, glowY, pulseR, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Pixel sun on right
-      const sunX = Math.round(w * 0.78);
-      const sunY = Math.round(h * 0.24);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
-      ctx.fillRect(sunX - 52, sunY - 52, 104, 104);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(sunX - 28, sunY - 28, 56, 56);
-
-      // Drifting pixel clouds
-      ctx.fillStyle = 'rgba(255, 248, 231, 0.85)';
-      for (const c of clouds) {
-        c.x += c.speed * dt;
-        if (c.x > w + 140) c.x = -140;
-        const cx = Math.round(c.x);
-        const cy = Math.round(c.y);
-        ctx.fillRect(cx, cy, c.w, 16);
-        ctx.fillRect(cx + 16, cy - 12, c.w - 32, 12);
-      }
-
-      // Far mountains
-      ctx.fillStyle = '#2d4a53';
-      for (let x = 0; x < w + 180; x += 180) {
-        const mh = 110 + ((x * 7) % 45);
-        ctx.beginPath();
-        ctx.moveTo(x - 60, h * 0.66);
-        ctx.lineTo(x + 60, h * 0.66 - mh);
-        ctx.lineTo(x + 180, h * 0.66);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Midground rolling pixel hills
-      ctx.fillStyle = '#2e6f40';
-      ctx.fillRect(0, Math.round(h * 0.62), w, Math.round(h * 0.12));
-      ctx.fillStyle = '#3b8c4e';
-      ctx.fillRect(0, Math.round(h * 0.68), w, Math.round(h * 0.34));
-
-      // Pixel grass blades & flowers
-      const groundY = Math.round(h * 0.68);
-      for (let gx = 20; gx < w; gx += 48) {
-        const sway = Math.round(Math.sin(time * 2 + gx) * 2);
-        ctx.fillStyle = '#4ade80';
-        ctx.fillRect(gx + sway, groundY + 18, 4, 8);
-        ctx.fillRect(gx + 6 + sway, groundY + 22, 4, 6);
-        if (gx % 96 === 20) {
-          ctx.fillStyle = gx % 192 === 20 ? '#fde047' : '#f472b6';
-          ctx.fillRect(gx + 22, groundY + 42, 6, 6);
-        }
-      }
-
-      // Campfire on the right side
-      const fireX = Math.round(w * 0.74);
-      const fireY = Math.round(h * 0.76);
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(fireX - 18, fireY + 8, 36, 8);
-      const flicker = Math.floor(time * 8) % 2;
-      ctx.fillStyle = '#f97316';
-      ctx.fillRect(fireX - 10, fireY - 8 - flicker * 4, 20, 18 + flicker * 4);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(fireX - 5, fireY - 2 - flicker * 3, 10, 10);
-
-      // Animated cute animal squad idling in the meadow
-      const frameIdx = Math.floor(time * 2.5) % 2;
+      // Animated 128-bit HD cel-shaded animal squad idling on the sanctuary terrace
+      const frameIdx = Math.floor(time * 2.4) % 2;
       for (const a of showcaseAnimals) {
         const ax = Math.round(w * a.x);
-        const ay = Math.round(h * a.y + Math.sin(time * 3 + ax) * 3);
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.fillRect(ax - 22, ay + 24, 44, 8);
+        const ay = Math.round(h * a.y + Math.sin(time * 2.8 + ax * 0.01) * 4);
+        const spriteSize = Math.round(a.scale * Math.min(1.15, Math.max(0.68, w / 1280)));
 
-        const sprite = getPixelSpriteCanvas(a.id, frameIdx, 4, false);
-        if (sprite) {
+        // Smooth elliptical ground contact shadow
+        const shadowGrad = ctx.createRadialGradient(
+          ax,
+          ay + spriteSize * 0.42,
+          2,
+          ax,
+          ay + spriteSize * 0.42,
+          spriteSize * 0.46
+        );
+        shadowGrad.addColorStop(0, 'rgba(6, 10, 20, 0.55)');
+        shadowGrad.addColorStop(1, 'rgba(6, 10, 20, 0)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.ellipse(ax, ay + spriteSize * 0.42, spriteSize * 0.45, spriteSize * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const hdSprite = getHdSpriteCanvas(a.id, frameIdx, false);
+        if (hdSprite) {
           ctx.save();
           ctx.translate(ax, ay);
           if (a.flip) ctx.scale(-1, 1);
-          ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+          ctx.drawImage(hdSprite, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
           ctx.restore();
         }
       }
 
-      // Drifting golden fireflies
+      // Soft volumetric golden fireflies & spirit orbs
       for (const f of fireflies) {
-        const fx = (f.x + time * 18) % w;
-        const fy = f.y + Math.sin(time * 2.4 + f.phase) * 14;
-        const alpha = 0.35 + 0.55 * Math.abs(Math.sin(time * 3 + f.phase));
-        ctx.fillStyle = `rgba(253, 224, 71, ${alpha.toFixed(2)})`;
-        ctx.fillRect(Math.round(fx), Math.round(fy), 4, 4);
+        const fx = (f.x + time * 16) % w;
+        const fy = f.y + Math.sin(time * 2.1 + f.phase) * 16;
+        const alpha = 0.25 + 0.55 * Math.abs(Math.sin(time * 2.6 + f.phase));
+        const orbGrad = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.size * 3.2);
+        orbGrad.addColorStop(0, `rgba(254, 240, 138, ${alpha.toFixed(2)})`);
+        orbGrad.addColorStop(0.45, `rgba(251, 191, 36, ${(alpha * 0.45).toFixed(2)})`);
+        orbGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = orbGrad;
+        ctx.beginPath();
+        ctx.arc(fx, fy, f.size * 3.2, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       rafId = requestAnimationFrame(draw);
@@ -190,26 +153,41 @@ export function TitleScreen({
   }, [onStart, disableShortcuts]);
 
   return (
-    <div className="relative w-full h-screen overflow-hidden select-none">
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block pixelated" />
+    <div className="relative w-full h-screen overflow-hidden select-none bg-[#0b0e17]">
+      {/* 128-bit Illustrated Console RPG Key Art Backdrop */}
+      <img
+        src={titleSanctuaryImg}
+        alt="Thung lũng thánh địa Biệt Đội Thú Cưng 128-Bit"
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
+      />
 
-      {/* Calm left-side scrim for crisp typography contrast */}
+      {/* Calm atmospheric scrim on left third for crisp editorial legibility */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(90deg, rgba(13,18,30,0.88) 0%, rgba(13,18,30,0.62) 45%, rgba(13,18,30,0.08) 100%)',
+            'linear-gradient(92deg, rgba(11,14,23,0.92) 0%, rgba(11,14,23,0.72) 44%, rgba(11,14,23,0.12) 100%)',
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(11,14,23,0.35) 0%, rgba(11,14,23,0) 24%, rgba(11,14,23,0.68) 100%)',
         }}
       />
 
-      {/* Top-right account and audio button */}
-      <div className="absolute top-4 left-4 right-4 md:left-auto md:right-6 z-20 flex flex-wrap items-center justify-end gap-2">
+      {/* Foreground 128-bit HD characters & fireflies canvas */}
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block pointer-events-none" />
 
+      {/* Top-right account and audio utility controls */}
+      <div className="absolute top-5 left-5 right-5 md:left-auto md:right-8 z-20 flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={onOpenAuth}
           data-testid="title-auth-btn"
-          className="pixel-btn inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-slate-900/95 border-2 border-amber-400/70 text-amber-200 font-display font-bold text-xs cursor-pointer"
+          className="pixel-btn inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-slate-900/85 border border-amber-400/50 text-amber-200 font-display font-bold text-xs cursor-pointer backdrop-blur-sm"
         >
           {accountLabel ? (
             <>
@@ -228,56 +206,76 @@ export function TitleScreen({
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-          className="pixel-btn flex items-center justify-center w-11 h-11 rounded-lg bg-slate-900/90 border-2 border-slate-600 text-amber-300 cursor-pointer"
+          className="pixel-btn flex items-center justify-center w-11 h-11 rounded-xl bg-slate-900/85 border border-slate-600/80 text-amber-300 cursor-pointer backdrop-blur-sm"
         >
           {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
         </button>
       </div>
 
-      {/* Left-third negative space composition: Custom SVG Title Emblem + Start CTA */}
-      <div className="relative z-10 flex flex-col justify-center h-full max-w-2xl px-8 md:px-14">
-        <div className="mb-4">
+      {/* Left-third negative space composition: Sculpted 128-Bit Console Crest & Start CTA */}
+      <div className="relative z-10 flex flex-col justify-center h-full max-w-2xl px-8 md:px-16">
+        <div className="mb-5">
           <svg
-            viewBox="0 0 420 96"
-            className="w-full max-w-md h-auto drop-shadow-[0_4px_0_rgba(0,0,0,0.85)]"
-            aria-label="Biệt Đội Thú Cưng Pixel"
+            viewBox="0 0 460 112"
+            className="w-full max-w-lg h-auto drop-shadow-[0_8px_18px_rgba(2,6,23,0.85)]"
+            aria-label="Biệt Đội Thú Cưng 128-Bit"
           >
-            {/* Crest badge */}
-            <rect x="4" y="10" width="76" height="76" rx="10" fill="#f59e0b" stroke="#1e1b18" strokeWidth="4" />
-            <rect x="12" y="18" width="60" height="60" rx="6" fill="#fef3c7" />
-            {/* Mini pixel paw inside crest */}
-            <rect x="34" y="42" width="16" height="14" fill="#d97706" />
-            <rect x="26" y="30" width="8" height="8" fill="#d97706" />
-            <rect x="38" y="26" width="8" height="8" fill="#d97706" />
-            <rect x="50" y="30" width="8" height="8" fill="#d97706" />
-            {/* Title text */}
+            <defs>
+              <linearGradient id="crestGold128" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fef08a" />
+                <stop offset="50%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#b45309" />
+              </linearGradient>
+              <linearGradient id="crestCore128" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#26314f" />
+                <stop offset="100%" stopColor="#111728" />
+              </linearGradient>
+            </defs>
+            {/* Sculpted Shield Emblem */}
+            <path
+              d="M46 8 L82 22 L76 70 L46 98 L16 70 L10 22 Z"
+              fill="url(#crestGold128)"
+              stroke="#0b0e17"
+              strokeWidth="4"
+            />
+            <path
+              d="M46 16 L74 27 L69 66 L46 89 L23 66 L18 27 Z"
+              fill="url(#crestCore128)"
+            />
+            {/* Smooth 128-bit Vector Paw Insignia */}
+            <ellipse cx="46" cy="59" rx="13" ry="10" fill="#fde047" />
+            <circle cx="32" cy="43" r="5" fill="#fde047" />
+            <circle cx="46" cy="37" r="5.5" fill="#fde047" />
+            <circle cx="60" cy="43" r="5" fill="#fde047" />
+
+            {/* Clean Display Typography Lockup */}
             <text
-              x="96"
-              y="44"
-              fill="#fde047"
-              fontFamily="Chakra Petch, sans-serif"
-              fontWeight="700"
-              fontSize="30"
-              letterSpacing="0.5"
+              x="104"
+              y="48"
+              fill="#fde68a"
+              fontFamily="Bricolage Grotesque, sans-serif"
+              fontWeight="800"
+              fontSize="32"
+              letterSpacing="-0.5"
             >
               BIỆT ĐỘI THÚ CƯNG
             </text>
             <text
-              x="96"
-              y="78"
+              x="104"
+              y="84"
               fill="#f8fafc"
-              fontFamily="Chakra Petch, sans-serif"
+              fontFamily="Bricolage Grotesque, sans-serif"
               fontWeight="700"
-              fontSize="24"
-              letterSpacing="2"
+              fontSize="21"
+              letterSpacing="2.5"
             >
-              PIXEL GACHA
+              128-BIT EDITION
             </text>
           </svg>
         </div>
 
         <p className="text-base md:text-lg text-slate-200 max-w-lg leading-relaxed mb-8">
-          Triệu hồi 22 thú cưng pixel (kể cả Chiikawa Limited & Thần Long), mở khóa Thẻ Bài chiến thuật, chọn 4 cấp độ khó và chinh phục 12 màn cốt truyện, Club Co-op cùng Mini-Game 1–4 người!
+          Triệu hồi 22 linh thú HD cel-shaded (Chiikawa Limited & Thần Long), sưu tầm Thẻ Bài chiến thuật và chinh phục 12 màn cốt truyện, Club Co-op cùng Mini-Game 1–4 người.
         </p>
 
         <div className="flex flex-wrap items-center gap-4">
@@ -285,7 +283,7 @@ export function TitleScreen({
             type="button"
             data-start="true"
             onClick={onStart}
-            className="pixel-btn inline-flex items-center gap-3 px-7 py-4 rounded-xl bg-amber-500 text-slate-950 font-display font-bold text-lg border-2 border-amber-200 cursor-pointer"
+            className="pixel-btn inline-flex items-center gap-3 px-8 py-4 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-display font-bold text-lg border border-amber-200 cursor-pointer"
           >
             <Play className="w-5 h-5 fill-slate-950" />
             Bắt đầu chơi
@@ -294,7 +292,7 @@ export function TitleScreen({
           <button
             type="button"
             onClick={onOpenGuide}
-            className="pixel-btn inline-flex items-center gap-2.5 px-5 py-4 rounded-xl bg-slate-800/95 text-slate-100 font-display font-semibold text-base border-2 border-slate-500 cursor-pointer"
+            className="pixel-btn inline-flex items-center gap-2.5 px-6 py-4 rounded-xl bg-slate-900/85 text-slate-100 font-display font-semibold text-base border border-slate-500/70 cursor-pointer backdrop-blur-sm"
           >
             <BookOpen className="w-5 h-5 text-sky-400" />
             Hướng dẫn chơi
@@ -303,7 +301,7 @@ export function TitleScreen({
       </div>
 
       {/* Flat borderless bottom control hint */}
-      <div className="absolute bottom-4 left-8 md:left-14 right-8 z-10 text-xs text-slate-300/90 font-mono-num">
+      <div className="absolute bottom-5 left-8 md:left-16 right-8 z-10 text-xs text-slate-300/90 font-mono-num">
         Enter / Space Bắt đầu · Phím 1–5 Tung tuyệt chiêu · P Tạm dừng · M Tắt/Bật nhạc
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarCheck, CheckCircle2, Coins, Gift, Layers, Sparkles, Trophy } from 'lucide-react';
+import { CalendarCheck, CheckCircle2, Coins, Gem, Gift, Layers, ShoppingBag, Sparkles, Trophy } from 'lucide-react';
 import { POWER_CARDS, RARITY_CONFIG, STARTER_CARD_IDS } from '../game/data';
 import {
   DAILY_CHECKIN_REWARDS,
@@ -23,6 +23,7 @@ interface FunFeaturesPanelProps {
     streak: number;
     error?: string;
   };
+  onGoToShop?: () => void;
 }
 
 export function FunFeaturesPanel({
@@ -30,6 +31,7 @@ export function FunFeaturesPanel({
   onSpinWheel,
   onClaimQuest,
   onClaimDailyCheckIn,
+  onGoToShop,
 }: FunFeaturesPanelProps) {
   const [subTab, setSubTab] = useState<'wheel_quests' | 'cards'>('wheel_quests');
   const [spinning, setSpinning] = useState(false);
@@ -98,7 +100,7 @@ export function FunFeaturesPanel({
             Góc Giải Trí · Điểm Danh, Vòng Quay & Kho Thẻ
           </h1>
           <p className="text-sm text-slate-300">
-            Điểm danh 7 ngày nhận quà, thử vận may Vòng Quay và xem hình pixel 18 Thẻ Bài chiến thuật.
+            Điểm danh 7 ngày nhận quà, thử vận may Vòng Quay và xem hình minh họa {POWER_CARDS.length} Thẻ Bài chiến thuật 128-Bit.
           </p>
         </div>
 
@@ -243,7 +245,7 @@ export function FunFeaturesPanel({
                           fill="#0f172a"
                           fontSize="7.6"
                           fontWeight="800"
-                          fontFamily="Chakra Petch, sans-serif"
+                          fontFamily="Bricolage Grotesque, sans-serif"
                           textAnchor="middle"
                           transform={`rotate(${midAngle} 100 100)`}
                         >
@@ -278,60 +280,98 @@ export function FunFeaturesPanel({
               </button>
             </div>
 
-            {/* FUN QUESTS */}
+            {/* FUN QUESTS (ONLY SOURCE OF RUBY!) */}
             <div className="pixel-panel rounded-xl p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-amber-400" />
-                <h2 className="font-display text-xl font-bold text-white">
-                  Nhiệm Vụ Thưởng Vàng
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Trophy className="w-5 h-5 text-amber-400" />
+                    <h2 className="font-display text-xl font-bold text-white">
+                      Nhiệm Vụ Nhận Vàng & Ruby
+                    </h2>
+                  </div>
+                  <p className="text-xs text-rose-300 mt-0.5">
+                    Hoàn thành nhiệm vụ là cách duy nhất để kiếm <strong className="text-rose-200">Ruby</strong>!
+                  </p>
+                </div>
+
+                {onGoToShop && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngine.playSfx('click');
+                      onGoToShop();
+                    }}
+                    className="pixel-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/60 text-rose-200 text-xs font-display font-bold cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    Đổi Quà Ruby
+                  </button>
+                )}
               </div>
 
-              <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
-                {FUN_QUESTS.map((q) => {
-                  const cur = Math.min(q.target, q.metric(progress));
-                  const done = cur >= q.target;
-                  const claimed = (progress.claimedQuests ?? []).includes(q.id);
-                  return (
-                    <div
-                      key={q.id}
-                      className="p-3.5 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <div className="font-display font-bold text-sm text-white">{q.title}</div>
-                        <div className="text-xs text-slate-300">{q.desc}</div>
-                        <div className="text-xs font-mono-num text-sky-300">
-                          Tiến độ: {cur}/{q.target} · Thưởng: +{q.rewardGold} Vàng
+              <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                {[...FUN_QUESTS]
+                  .sort((a, b) => {
+                    const claimedSet = new Set(progress.claimedQuests ?? []);
+                    const aClaimed = claimedSet.has(a.id);
+                    const bClaimed = claimedSet.has(b.id);
+                    if (aClaimed !== bClaimed) return aClaimed ? 1 : -1;
+                    const aDone = a.metric(progress) >= a.target;
+                    const bDone = b.metric(progress) >= b.target;
+                    if (aDone !== bDone) return aDone ? -1 : 1;
+                    return 0;
+                  })
+                  .map((q) => {
+                    const cur = Math.min(q.target, q.metric(progress));
+                    const done = cur >= q.target;
+                    const claimed = (progress.claimedQuests ?? []).includes(q.id);
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-3.5 rounded-xl bg-slate-900 border flex items-center justify-between gap-4 ${
+                          done && !claimed ? 'border-emerald-400/70' : 'border-slate-700'
+                        }`}
+                      >
+                        <div className="space-y-1 flex-1 min-w-0">
+                          <div className="font-display font-bold text-sm text-white">{q.title}</div>
+                          <div className="text-xs text-slate-300">{q.desc}</div>
+                          <div className="text-xs font-mono-num flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <span className="text-sky-300">Tiến độ: {cur}/{q.target}</span>
+                            <span className="text-amber-300 font-bold">+{q.rewardGold} Vàng</span>
+                            <span className="inline-flex items-center gap-1 text-rose-300 font-bold">
+                              <Gem className="w-3 h-3 text-rose-400" />+{q.rewardRuby} Ruby
+                            </span>
+                          </div>
                         </div>
-                      </div>
 
-                      {claimed ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 shrink-0">
-                          <CheckCircle2 className="w-4 h-4" />
-                          Đã nhận
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!done}
-                          onClick={() => {
-                            audioEngine.playSfx('quest_claim');
-                            onClaimQuest(q.id);
-                          }}
-                          data-testid={`claim-quest-${q.id}`}
-                          className={`pixel-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-display font-bold shrink-0 cursor-pointer ${
-                            done
-                              ? 'bg-emerald-500 text-slate-950 border border-emerald-200'
-                              : 'bg-slate-800 text-slate-500 border border-slate-700'
-                          }`}
-                        >
-                          <Coins className="w-3.5 h-3.5" />
-                          Nhận
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+                        {claimed ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 shrink-0">
+                            <CheckCircle2 className="w-4 h-4" />
+                            Đã nhận
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!done}
+                            onClick={() => {
+                              audioEngine.playSfx('quest_claim');
+                              onClaimQuest(q.id);
+                            }}
+                            data-testid={`claim-quest-${q.id}`}
+                            className={`pixel-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-display font-bold shrink-0 cursor-pointer ${
+                              done
+                                ? 'bg-emerald-500 text-slate-950 border border-emerald-200'
+                                : 'bg-slate-800 text-slate-500 border border-slate-700'
+                            }`}
+                          >
+                            <Coins className="w-3.5 h-3.5" />
+                            Nhận
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           </div>
@@ -363,7 +403,7 @@ export function FunFeaturesPanel({
                     <img
                       src={cardArtUrl}
                       alt={card.name}
-                      className={`w-12 h-12 pixelated ${isUnlocked ? '' : 'grayscale opacity-50'}`}
+                      className={`w-14 h-14 object-contain ${isUnlocked ? '' : 'grayscale opacity-50'}`}
                     />
                   )}
                 </div>

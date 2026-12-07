@@ -121,25 +121,25 @@ export function CardDraftModal({
                     </span>
                   </div>
 
-                  {/* Pixel Art Card Frame */}
-                  <div className="w-full h-24 rounded-lg bg-slate-950/75 border-2 border-white/15 flex items-center justify-center relative overflow-hidden">
+                  {/* 128-bit Sculpted Card Art Frame */}
+                  <div className="w-full h-28 rounded-xl bg-gradient-to-b from-slate-950/90 to-slate-900/90 border border-white/15 flex items-center justify-center relative overflow-hidden shadow-inner">
                     <div
-                      className="absolute inset-0 opacity-20"
+                      className="absolute inset-0 opacity-35"
                       style={{
-                        background: `radial-gradient(circle at center, ${rc.color}, transparent 72%)`,
+                        background: `radial-gradient(circle at center, ${rc.color}, transparent 70%)`,
                       }}
                     />
                     {cardArtUrl ? (
                       <img
                         src={cardArtUrl}
                         alt={card.name}
-                        className="w-16 h-16 pixelated relative z-10 drop-shadow-[0_4px_0_rgba(0,0,0,0.6)]"
+                        className="w-20 h-20 object-contain relative z-10 drop-shadow-[0_8px_12px_rgba(0,0,0,0.7)]"
                       />
                     ) : (
                       <Sparkles className="w-8 h-8 text-amber-300" />
                     )}
                     {isSelected && (
-                      <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-display font-bold flex items-center gap-0.5">
+                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-display font-bold flex items-center gap-0.5 shadow">
                         <Check className="w-3 h-3" /> Đã chọn
                       </span>
                     )}

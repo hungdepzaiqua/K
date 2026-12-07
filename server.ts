@@ -4,6 +4,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { attachPokeWebSockets } from './src/poke/coopServer.ts';
 import {
   RAID_BOSSES,
   type ClubRoomState,
@@ -23,6 +24,7 @@ import {
   computeEffectiveBossDamage,
   pruneDisconnectedClubMembers,
 } from './src/game/clubRaidLogic.ts';
+import { computePetRaidSkillOutcome } from './src/game/rules.ts';
 import {
   MINIGAME_ARENA_H,
   MINIGAME_ARENA_W,
@@ -32,6 +34,22 @@ import {
   type MiniGameRoomState,
   type PublicMiniGameRoomSummary,
 } from './src/game/miniGameTypes.ts';
+import {
+  type PublicPvPRoomSummary,
+  type PvPOpponentProfile,
+  type PvPParticipant,
+  type PvPRoomState,
+  type PvPSquadUnitSpec,
+} from './src/game/pvpTypes.ts';
+import {
+  DOJO_OPPONENTS,
+  PVP_ARENA_H,
+  PVP_ARENA_W,
+  castPvPDuelSkill,
+  castPvPDuelSpell,
+  initializePvPDuelState,
+  stepPvPDuelSimulation,
+} from './src/game/pvpLogic.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +67,7 @@ interface PersistedServerState {
   clubs: PersistedClubSnapshot[];
   worldChat: WorldChatMessage[];
   leaderboard: LeaderboardEntry[];
+  pvpProfiles: PvPOpponentProfile[];
 }
 
 interface InternalRoom {
@@ -63,6 +82,7 @@ interface InternalRoom {
 const rooms = new Map<string, InternalRoom>();
 const worldChat: WorldChatMessage[] = [];
 const leaderboardMap = new Map<string, LeaderboardEntry>();
+const pvpProfilesMap = new Map<string, PvPOpponentProfile>();
 const worldSockets = new Set<WebSocket>();
 
 function getBossDef(tier: 1 | 2 | 3 | 4) {
@@ -134,6 +154,9 @@ function persistStateNow() {
       leaderboard: Array.from(leaderboardMap.values())
         .sort((a, b) => b.bestEndlessFloor - a.bestEndlessFloor || b.squadPower - a.squadPower)
         .slice(0, 100),
+      pvpProfiles: Array.from(pvpProfilesMap.values())
+        .sort((a, b) => b.rankPoints - a.rankPoints || b.squadPower - a.squadPower)
+        .slice(0, 100),
     };
     fs.writeFileSync(STATE_FILE, JSON.stringify(snapshot, null, 2), 'utf8');
   } catch (err) {
@@ -166,6 +189,11 @@ function loadPersistedState() {
       for (const entry of raw.leaderboard ?? []) {
         if (entry?.playerId && entry?.playerName) {
           leaderboardMap.set(entry.playerId, entry);
+        }
+      }
+      for (const prof of raw.pvpProfiles ?? []) {
+        if (prof?.playerId && prof?.playerName && Array.isArray(prof.squad) && prof.squad.length > 0) {
+          pvpProfilesMap.set(prof.playerId, prof);
         }
       }
     }
@@ -452,6 +480,18 @@ async function startServer() {
     res.json({ entries });
   });
 
+  app.delete('/api/leaderboard/:playerId', (req, res) => {
+    const playerId = String(req.params.playerId ?? '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 64);
+    if (playerId && leaderboardMap.has(playerId)) {
+      leaderboardMap.delete(playerId);
+      schedulePersist();
+    }
+    res.json({ success: true, removed: true });
+  });
+
   app.post('/api/leaderboard', (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const playerId = String(body.playerId ?? '')
@@ -461,6 +501,16 @@ async function startServer() {
     const playerName = String(body.playerName ?? '').trim().slice(0, 40);
     if (!playerId || !playerName) {
       res.status(400).json({ error: 'Thiếu thông tin người chơi' });
+      return;
+    }
+
+    // Protection: NEVER put admin or sandbox testing scores on the public leaderboard
+    if (body.adminMode === true || body.isAdmin === true) {
+      if (leaderboardMap.has(playerId)) {
+        leaderboardMap.delete(playerId);
+        schedulePersist();
+      }
+      res.json({ success: true, excluded: true, message: 'Admin / Sandbox excluded from leaderboard' });
       return;
     }
 
@@ -650,13 +700,175 @@ async function startServer() {
     res.json({ rooms: list });
   });
 
-  // WebSocket servers for Club Co-op Raid, World Chat & 1-4P Mini-Game
+  // PvP Arena Profiles, Matchmaking Opponents, Ranked Leaderboard & Real-Time Solo Duel Rooms
+  interface InternalPvPRoom {
+    state: PvPRoomState;
+    sockets: Map<string, WebSocket>;
+    lastTickAt: number;
+  }
+
+  const pvpRooms = new Map<string, InternalPvPRoom>();
+
+  function broadcastPvPRoom(pvpRoom: InternalPvPRoom) {
+    const payload = JSON.stringify({ type: 'pvp:state', state: pvpRoom.state });
+    for (const ws of pvpRoom.sockets.values()) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+      }
+    }
+  }
+
+  function pushPvPChat(
+    pvpRoom: InternalPvPRoom,
+    senderName: string,
+    avatarId: string,
+    text: string,
+    isSystem = false
+  ) {
+    pvpRoom.state.chat.push({
+      id: `pchat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      senderName,
+      avatarId,
+      text: text.slice(0, 140),
+      isSystem,
+      timestamp: Date.now(),
+    });
+    if (pvpRoom.state.chat.length > 30) {
+      pvpRoom.state.chat.splice(0, pvpRoom.state.chat.length - 30);
+    }
+  }
+
+  function sanitizePvPSquadSpecs(rawSquad: unknown): PvPSquadUnitSpec[] {
+    if (!Array.isArray(rawSquad)) {
+      return [{ id: 'shiba', level: 1, awakening: 0 }];
+    }
+    const clean = rawSquad
+      .slice(0, 5)
+      .map((item) => {
+        const obj = (item ?? {}) as Record<string, unknown>;
+        return {
+          id: String(obj.id ?? 'shiba').slice(0, 28) || 'shiba',
+          level: Math.max(1, Math.min(50, Math.floor(Number(obj.level ?? 1)))),
+          awakening: Math.max(0, Math.min(5, Math.floor(Number(obj.awakening ?? 0)))),
+        };
+      })
+      .filter((s) => Boolean(s.id));
+    return clean.length > 0 ? clean : [{ id: 'shiba', level: 1, awakening: 0 }];
+  }
+
+  app.post('/api/pvp/profile', (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const playerId = String(body.playerId ?? '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 64);
+    const playerName = String(body.playerName ?? '').trim().slice(0, 40);
+    if (!playerId || !playerName) {
+      res.status(400).json({ error: 'Thiếu thông tin đấu trường' });
+      return;
+    }
+
+    if (body.adminMode === true || body.isAdmin === true) {
+      if (pvpProfilesMap.has(playerId)) {
+        pvpProfilesMap.delete(playerId);
+        schedulePersist();
+      }
+      res.json({ success: true, excluded: true });
+      return;
+    }
+
+    const profile: PvPOpponentProfile = {
+      playerId,
+      playerName,
+      avatarId: String(body.avatarId ?? 'shiba').slice(0, 24),
+      squadPower: Math.max(100, Math.min(999999, Math.floor(Number(body.squadPower ?? 250)))),
+      rankPoints: Math.max(0, Math.min(99999, Math.floor(Number(body.rankPoints ?? 1000)))),
+      pvpWins: Math.max(0, Math.min(999999, Math.floor(Number(body.pvpWins ?? body.wins ?? 0)))),
+      pvpLosses: Math.max(0, Math.min(999999, Math.floor(Number(body.pvpLosses ?? body.losses ?? 0)))),
+      biscuitLevel: Math.max(0, Math.min(20, Math.floor(Number(body.biscuitLevel ?? 0)))),
+      squad: sanitizePvPSquadSpecs(body.squad),
+      isBot: false,
+      title: 'Chỉ Huy Đấu Trường',
+    };
+    pvpProfilesMap.set(playerId, profile);
+    schedulePersist();
+    res.json({ profile });
+  });
+
+  app.get('/api/pvp/opponents', (req, res) => {
+    const selfId = String(req.query.playerId ?? '').trim();
+    const realPlayers = Array.from(pvpProfilesMap.values()).filter((p) => p.playerId !== selfId);
+    const opponents: PvPOpponentProfile[] = [...realPlayers.slice(0, 30), ...DOJO_OPPONENTS];
+    res.json({ opponents });
+  });
+
+  app.get('/api/pvp/leaderboard', (_req, res) => {
+    const entries = Array.from(pvpProfilesMap.values())
+      .sort((a, b) => b.rankPoints - a.rankPoints || b.pvpWins - a.pvpWins || b.squadPower - a.squadPower)
+      .slice(0, 50);
+    res.json({ entries });
+  });
+
+  app.get('/api/pvp/rooms', (_req, res) => {
+    const list: PublicPvPRoomSummary[] = Array.from(pvpRooms.values())
+      .filter((r) => r.sockets.size > 0)
+      .map((r) => ({
+        code: r.state.code,
+        hostName:
+          r.state.players.find((p) => p.playerId === r.state.hostId)?.name ??
+          r.state.players[0]?.name ??
+          'Chủ phòng',
+        playerCount: r.state.players.length,
+        status: r.state.status,
+        fairMode: r.state.fairMode,
+      }));
+    res.json({ rooms: list });
+  });
+
+  // Authoritative 100ms 1v1 Friend Duel simulation loop
+  setInterval(() => {
+    const now = Date.now();
+    for (const pvpRoom of pvpRooms.values()) {
+      if (pvpRoom.state.status !== 'fighting' || !pvpRoom.state.duel) continue;
+      if (pvpRoom.sockets.size === 0) {
+        pvpRoom.lastTickAt = now;
+        continue;
+      }
+      const dt = Math.min(0.25, Math.max(0.02, (now - pvpRoom.lastTickAt) / 1000));
+      pvpRoom.lastTickAt = now;
+
+      const prevWinner = pvpRoom.state.duel.winnerSide;
+      stepPvPDuelSimulation(pvpRoom.state.duel, dt);
+      if (!prevWinner && pvpRoom.state.duel.winnerSide) {
+        pvpRoom.state.status = 'finished';
+        const winSide = pvpRoom.state.duel.winnerSide;
+        const winPlayer = pvpRoom.state.players.find((p) => p.side === winSide);
+        pushPvPChat(
+          pvpRoom,
+          'Trọng Tài Đấu Trường',
+          winPlayer?.avatarId ?? 'shiba',
+          winSide === 'draw'
+            ? 'Hết giờ! Hai bên hòa nhau đầy kịch tính!'
+            : `Trận đấu kết thúc! ${winPlayer?.name ?? winSide} đã giành chiến thắng!`,
+          true
+        );
+      }
+      broadcastPvPRoom(pvpRoom);
+    }
+  }, 100);
+
+  // WebSocket servers for Club Co-op Raid, World Chat, Mini-Game & 1v1 Friend PvP
   const clubWss = new WebSocketServer({ noServer: true });
   const worldWss = new WebSocketServer({ noServer: true });
   const mgWss = new WebSocketServer({ noServer: true });
+  const pvpWss = new WebSocketServer({ noServer: true });
+  const pokeWs = attachPokeWebSockets(server);
 
   server.on('upgrade', (request, socket, head) => {
     const reqUrl = request.url ?? '';
+    if (pokeWs.handleUpgrade(reqUrl, request, socket, head)) {
+      return;
+    }
     if (reqUrl.startsWith('/ws/club')) {
       clubWss.handleUpgrade(request, socket, head, (ws) => {
         clubWss.emit('connection', ws, request);
@@ -669,7 +881,256 @@ async function startServer() {
       mgWss.handleUpgrade(request, socket, head, (ws) => {
         mgWss.emit('connection', ws, request);
       });
+    } else if (reqUrl.startsWith('/ws/pvp')) {
+      pvpWss.handleUpgrade(request, socket, head, (ws) => {
+        pvpWss.emit('connection', ws, request);
+      });
     }
+  });
+
+  pvpWss.on('connection', (ws) => {
+    let joinedCode: string | null = null;
+    let joinedPlayerId: string | null = null;
+
+    const cleanupPvPPlayer = () => {
+      if (!joinedCode || !joinedPlayerId) return;
+      const pvpRoom = pvpRooms.get(joinedCode);
+      if (pvpRoom) {
+        if (pvpRoom.sockets.get(joinedPlayerId) === ws) {
+          pvpRoom.sockets.delete(joinedPlayerId);
+        }
+        const leaving = pvpRoom.state.players.find((p) => p.playerId === joinedPlayerId);
+        pvpRoom.state.players = pvpRoom.state.players.filter(
+          (p) => p.playerId !== joinedPlayerId
+        );
+        if (leaving) {
+          pushPvPChat(
+            pvpRoom,
+            'Hệ Thống Phòng',
+            leaving.avatarId,
+            `${leaving.name} đã rời phòng Solo.`,
+            true
+          );
+        }
+        if (pvpRoom.state.players.length === 0) {
+          pvpRooms.delete(joinedCode);
+        } else {
+          if (!pvpRoom.state.players.some((p) => p.playerId === pvpRoom.state.hostId)) {
+            pvpRoom.state.hostId = pvpRoom.state.players[0].playerId;
+          }
+          if (pvpRoom.state.status === 'fighting') {
+            pvpRoom.state.status = 'lobby';
+            pvpRoom.state.duel = null;
+          }
+          broadcastPvPRoom(pvpRoom);
+        }
+      }
+      joinedCode = null;
+      joinedPlayerId = null;
+    };
+
+    ws.on('message', (raw) => {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(raw.toString()) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      const type = String(msg.type ?? '');
+
+      if (type === 'pvp:join') {
+        cleanupPvPPlayer();
+        const code =
+          String(msg.code ?? '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '')
+            .slice(0, 10) || `DUEL${Math.floor(10 + Math.random() * 89)}`;
+        const playerId = String(msg.playerId ?? `pvp-${Math.random().toString(36).slice(2, 8)}`);
+        const playerName = String(msg.playerName ?? 'Chỉ Huy').trim().slice(0, 24) || 'Chỉ Huy';
+        const avatarId = String(msg.avatarId ?? 'shiba').slice(0, 24);
+        const rankPoints = Math.max(0, Math.floor(Number(msg.rankPoints ?? 1000)));
+        const squadPower = Math.max(100, Math.floor(Number(msg.squadPower ?? 300)));
+        const biscuitLevel = Math.max(0, Math.min(20, Math.floor(Number(msg.biscuitLevel ?? 0))));
+        const squad = sanitizePvPSquadSpecs(msg.squad);
+
+        let pvpRoom = pvpRooms.get(code);
+        if (!pvpRoom) {
+          pvpRoom = {
+            state: {
+              code,
+              status: 'lobby',
+              hostId: playerId,
+              fairMode: Boolean(msg.fairMode),
+              players: [],
+              duel: null,
+              chat: [
+                {
+                  id: `psys-${Date.now()}`,
+                  senderName: 'Đấu Trường Solo',
+                  avatarId: 'shiba',
+                  text: `Phòng Solo ${code} đã mở! Chia sẻ mã phòng cho bạn bè cùng đấu 1v1.`,
+                  isSystem: true,
+                  timestamp: Date.now(),
+                },
+              ],
+            },
+            sockets: new Map(),
+            lastTickAt: Date.now(),
+          };
+          pvpRooms.set(code, pvpRoom);
+        }
+
+        const existingIdx = pvpRoom.state.players.findIndex((p) => p.playerId === playerId);
+        if (existingIdx < 0 && pvpRoom.state.players.length >= 2) {
+          ws.send(JSON.stringify({ type: 'pvp:error', error: 'Phòng Solo đã đủ 2 người chơi!' }));
+          return;
+        }
+
+        const takenLeft = pvpRoom.state.players.some(
+          (p) => p.playerId !== playerId && p.side === 'left'
+        );
+        const side: 'left' | 'right' =
+          existingIdx >= 0
+            ? pvpRoom.state.players[existingIdx].side
+            : takenLeft
+              ? 'right'
+              : 'left';
+
+        const participant: PvPParticipant = {
+          playerId,
+          name: playerName,
+          avatarId,
+          rankPoints,
+          squadPower,
+          biscuitLevel,
+          squad,
+          ready: false,
+          online: true,
+          side,
+        };
+
+        if (existingIdx >= 0) {
+          pvpRoom.state.players[existingIdx] = {
+            ...pvpRoom.state.players[existingIdx],
+            ...participant,
+          };
+        } else {
+          pvpRoom.state.players.push(participant);
+          pushPvPChat(
+            pvpRoom,
+            'Hệ Thống Phòng',
+            avatarId,
+            `${playerName} đã vào phòng (Phe ${side === 'left' ? 'Trái' : 'Phải'})!`,
+            true
+          );
+        }
+
+        pvpRoom.sockets.set(playerId, ws);
+        joinedCode = code;
+        joinedPlayerId = playerId;
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+
+      if (!joinedCode || !joinedPlayerId) return;
+      const pvpRoom = pvpRooms.get(joinedCode);
+      if (!pvpRoom) return;
+      const me = pvpRoom.state.players.find((p) => p.playerId === joinedPlayerId);
+      if (!me) return;
+
+      if (type === 'pvp:leave') {
+        cleanupPvPPlayer();
+        return;
+      }
+
+      if (type === 'pvp:ready' && pvpRoom.state.status === 'lobby') {
+        me.ready = typeof msg.ready === 'boolean' ? msg.ready : !me.ready;
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+
+      if (
+        type === 'pvp:toggle_fair' &&
+        pvpRoom.state.status === 'lobby' &&
+        pvpRoom.state.hostId === joinedPlayerId
+      ) {
+        pvpRoom.state.fairMode = !pvpRoom.state.fairMode;
+        pushPvPChat(
+          pvpRoom,
+          'Hệ Thống Phòng',
+          me.avatarId,
+          pvpRoom.state.fairMode
+            ? 'Đã bật Chế Độ Cân Bằng (mọi thú Lv.5, ★1).'
+            : 'Đã tắt Chế Độ Cân Bằng (dùng chỉ số đội hình thật).',
+          true
+        );
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+
+      if (type === 'pvp:chat') {
+        const text = String(msg.text ?? '').trim();
+        if (text) {
+          pushPvPChat(pvpRoom, me.name, me.avatarId, text, false);
+          broadcastPvPRoom(pvpRoom);
+        }
+        return;
+      }
+
+      if (type === 'pvp:start' && pvpRoom.state.hostId === joinedPlayerId) {
+        const leftPlayer = pvpRoom.state.players.find((p) => p.side === 'left');
+        const rightPlayer = pvpRoom.state.players.find((p) => p.side === 'right');
+        if (!leftPlayer || !rightPlayer) {
+          ws.send(JSON.stringify({ type: 'pvp:error', error: 'Cần đủ 2 người chơi trong phòng để bắt đầu!' }));
+          return;
+        }
+        const biomeList = ['citadel', 'meadow', 'forest', 'volcano', 'sky'] as const;
+        const chosenBiome = biomeList[Math.floor(Math.random() * biomeList.length)];
+        pvpRoom.state.duel = initializePvPDuelState(
+          leftPlayer,
+          rightPlayer,
+          pvpRoom.state.fairMode,
+          chosenBiome
+        );
+        pvpRoom.state.status = 'fighting';
+        pvpRoom.lastTickAt = Date.now();
+        pushPvPChat(
+          pvpRoom,
+          'Trọng Tài Đấu Trường',
+          'shiba',
+          'Trận Solo 1v1 Bắt Đầu! Bấm [1]-[5] tung Tuyệt Chiêu & [Q]/[E] hỗ trợ!',
+          true
+        );
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+
+      if (type === 'pvp:rematch' && pvpRoom.state.status === 'finished') {
+        pvpRoom.state.status = 'lobby';
+        pvpRoom.state.duel = null;
+        for (const p of pvpRoom.state.players) {
+          p.ready = false;
+        }
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+
+      if (type === 'pvp:cast_skill' && pvpRoom.state.status === 'fighting' && pvpRoom.state.duel) {
+        const slotIdx = Math.max(0, Math.min(4, Math.floor(Number(msg.slotIdx ?? 0))));
+        castPvPDuelSkill(pvpRoom.state.duel, me.side, slotIdx);
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+
+      if (type === 'pvp:cast_spell' && pvpRoom.state.status === 'fighting' && pvpRoom.state.duel) {
+        const kind = msg.kind === 'meteor' ? 'meteor' : 'rally';
+        castPvPDuelSpell(pvpRoom.state.duel, me.side, kind);
+        broadcastPvPRoom(pvpRoom);
+        return;
+      }
+    });
+
+    ws.on('close', cleanupPvPPlayer);
   });
 
   mgWss.on('connection', (ws) => {
@@ -908,6 +1369,12 @@ async function startServer() {
         client.ping();
       }
     }
+    for (const client of pvpWss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.ping();
+      }
+    }
+    pokeWs.pingAll();
   }, 25000);
   server.on('close', () => clearInterval(wsPingInterval));
 
@@ -1154,76 +1621,79 @@ async function startServer() {
           }
           return;
         }
-        const skillName = String(msg.skillName ?? 'Tuyệt Chiêu').slice(0, 28);
+        const animalId = String(msg.animalId ?? '').slice(0, 32);
+        const skillName = String(msg.skillName ?? 'Tuyệt Chiêu').slice(0, 32);
         const role = String(msg.role ?? 'dps');
 
-        room.state.comboCount += 1;
+        const outcome = computePetRaidSkillOutcome({
+          animalId,
+          role,
+          skillName,
+          actorName: member.name,
+          actorPower: member.power,
+          currentCombo: room.state.comboCount,
+          bossArmorBreakPct: room.state.bossArmorBreakPct,
+        });
+
+        room.state.comboCount += outcome.comboGain;
         room.comboDecayTimer = 5;
 
-        if (role === 'healer') {
-          const healAmt = Math.round(140 + member.power * 0.25);
+        if (outcome.healAllies > 0) {
           for (const m of room.state.members) {
-            if (m.hp > 0) m.hp = Math.min(m.maxHp, m.hp + healAmt);
+            if (m.hp > 0) m.hp = Math.min(m.maxHp, m.hp + outcome.healAllies);
           }
-          pushEvent(room, {
-            kind: 'heal',
-            actorName: member.name,
-            label: `${member.name} (${skillName}) +${healAmt} HP cả Club`,
-            value: healAmt,
-            color: '#4ade80',
-          });
-        } else if (role === 'tank') {
-          const shieldAmt = Math.round(160 + member.power * 0.28);
-          for (const m of room.state.members) {
-            if (m.hp > 0) m.shield += shieldAmt;
-          }
-          pushEvent(room, {
-            kind: 'buff',
-            actorName: member.name,
-            label: `${member.name} (${skillName}) +${shieldAmt} Khiên cả Club`,
-            value: shieldAmt,
-            color: '#38bdf8',
-          });
-        } else if (role === 'buffer') {
-          room.state.teamAtkBuffPct = Math.min(0.6, room.state.teamAtkBuffPct + 0.15);
-          pushEvent(room, {
-            kind: 'buff',
-            actorName: member.name,
-            label: `${member.name} (${skillName}) +15% Công toàn Club!`,
-            color: '#facc15',
-          });
-        } else if (role === 'debuffer') {
-          room.state.bossArmorBreakPct = Math.min(0.5, room.state.bossArmorBreakPct + 0.15);
-          const dmg = computeEffectiveBossDamage(110 + member.power * 0.55, room.state.bossArmorBreakPct);
-          member.damageDealt += dmg;
-          room.state.bossHp = Math.max(0, room.state.bossHp - dmg);
-          pushEvent(room, {
-            kind: 'debuff',
-            actorName: member.name,
-            label: `${member.name} (${skillName}) Phá giáp & -${dmg}!`,
-            value: dmg,
-            color: '#c084fc',
-          });
-        } else {
-          const comboMult = 1 + Math.min(0.8, room.state.comboCount * 0.05);
-          const dmg = computeEffectiveBossDamage(
-            (160 + member.power * 0.85) * comboMult,
-            room.state.bossArmorBreakPct
-          );
-          member.damageDealt += dmg;
-          room.state.bossHp = Math.max(0, room.state.bossHp - dmg);
-          pushEvent(room, {
-            kind: 'damage',
-            actorName: member.name,
-            label: `${member.name} (${skillName}) -${dmg}!`,
-            value: dmg,
-            color: '#fde047',
-          });
         }
+        if (outcome.shieldAllies > 0) {
+          for (const m of room.state.members) {
+            if (m.hp > 0) m.shield += outcome.shieldAllies;
+          }
+        }
+        if (outcome.teamAtkBuffDelta > 0) {
+          room.state.teamAtkBuffPct = Math.min(
+            0.65,
+            Number((room.state.teamAtkBuffPct + outcome.teamAtkBuffDelta).toFixed(2))
+          );
+        }
+        if (outcome.armorBreakDelta > 0) {
+          room.state.bossArmorBreakPct = Math.min(
+            0.55,
+            Number((room.state.bossArmorBreakPct + outcome.armorBreakDelta).toFixed(2))
+          );
+        }
+        if (outcome.bossStaggerSec > 0) {
+          room.bossAttackAcc = Math.max(0, room.bossAttackAcc - outcome.bossStaggerSec);
+          room.state.bossChargePct = Math.min(
+            100,
+            Math.round((room.bossAttackAcc / BOSS_ATTACK_INTERVAL_SEC) * 100)
+          );
+        }
+        if (outcome.damage > 0) {
+          member.damageDealt += outcome.damage;
+          room.state.bossHp = Math.max(0, room.state.bossHp - outcome.damage);
+        }
+
+        const displayValue =
+          outcome.damage > 0
+            ? outcome.damage
+            : outcome.healAllies > 0
+              ? outcome.healAllies
+              : outcome.shieldAllies > 0
+                ? outcome.shieldAllies
+                : undefined;
+
+        pushEvent(room, {
+          kind: outcome.eventKind,
+          actorName: member.name,
+          label: outcome.label,
+          value: displayValue,
+          color: outcome.color,
+        });
 
         if (room.state.bossHp <= 0) {
           const boss = getBossDef(room.state.bossTier);
           room.state.status = 'victory';
+          room.state.bossChargePct = 0;
+          room.state.isBossEnraged = false;
           pushChat(
             room,
             'Hệ Thống Club',
@@ -1243,7 +1713,15 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        allowedHosts: true,
+        ws: {
+          server,
+          path: '/__vite_ws',
+        },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -196,6 +196,30 @@ export type SkillKind =
   | 'hachiware_spear'
   | 'usagi_chaos';
 
+export type PassiveKind =
+  | 'shiba_guardian_oath'
+  | 'bunny_piercing_shot'
+  | 'froggy_pond_mist'
+  | 'duck_tempo_beat'
+  | 'cat_venom_claw'
+  | 'turtle_iron_shell'
+  | 'redpanda_ember_splash'
+  | 'fox_shadow_evade'
+  | 'hamster_overclock'
+  | 'capybara_zen_aura'
+  | 'koi_lucky_tide'
+  | 'puffer_spike_armor'
+  | 'octopus_tentacle_snare'
+  | 'crab_armor_breaker'
+  | 'penguin_frostbite'
+  | 'maneki_gold_magnet'
+  | 'panda_iron_belly'
+  | 'kitsune_spirit_fire'
+  | 'dragon_astral_echo'
+  | 'chiikawa_tiny_courage'
+  | 'hachiware_loyal_shield'
+  | 'usagi_hyper_bounce';
+
 export interface AnimalDef {
   id: string;
   name: string;
@@ -216,6 +240,9 @@ export interface AnimalDef {
   skillDesc: string;
   skillCooldown: number; // seconds
   skillKind: SkillKind;
+  passiveName: string;
+  passiveDesc: string;
+  passiveKind: PassiveKind;
   accentColor: string;
   quote: string;
   unlockHint?: string;
@@ -362,9 +389,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 96,
     critChance: 0.1,
     skillName: 'Khiên Xương Vàng',
-    skillDesc: 'Tạo lá chắn 28% Máu tối đa cho toàn đội & tăng 25% Giáp trong 5s.',
+    skillDesc: 'Tạo lá chắn 28% Máu tối đa cho toàn đội, +25% Giáp 5s & chém xung kích 120% ATK quanh tiền tuyến.',
     skillCooldown: 9,
     skillKind: 'shield_team',
+    passiveName: 'Lời Thề Trung Thành',
+    passiveDesc: 'Khi Máu dưới 45%, tự bật Khiên 22% Máu tối đa & +25% Công trong 6s (hồi 14s).',
+    passiveKind: 'shiba_guardian_oath',
     accentColor: '#f59e0b',
     quote: 'Gâu! Đừng hòng đụng vào đồng đội của ta!',
   },
@@ -385,9 +415,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 108,
     critChance: 0.16,
     skillName: 'Mưa Cà Rốt',
-    skillDesc: 'Bắn loạt tên cà rốt gây 220% ATK sát thương diện rộng & làm chậm quái 35%.',
+    skillDesc: 'Bắn loạt tên cà rốt 220% ATK diện rộng, làm chậm quái 35% & khắc dấu mỏng giáp 4s.',
     skillCooldown: 7.5,
     skillKind: 'arrow_rain',
+    passiveName: 'Mũi Tên Xuyên Tâm',
+    passiveDesc: 'Đòn đánh thường có 35% cơ hội bắn kèm mũi tên phụ 65% ATK & làm chậm mục tiêu 25%.',
+    passiveKind: 'bunny_piercing_shot',
     accentColor: '#fb923c',
     quote: 'Cà rốt giòn tan nhưng tên của tớ thì đau lắm đấy!',
   },
@@ -408,9 +441,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 92,
     critChance: 0.08,
     skillName: 'Mưa Bóng Nước',
-    skillDesc: 'Hồi phục tức thì 135% ATK + 18% Máu tối đa cho toàn đội hình.',
+    skillDesc: 'Hồi tức thì 135% ATK + 18% Máu tối đa cho toàn đội & tăng nhẹ Giáp bảo vệ 4s.',
     skillCooldown: 8.5,
     skillKind: 'heal_team',
+    passiveName: 'Sương Đầm Thanh Lọc',
+    passiveDesc: 'Mỗi 4s tỏa sương xanh hồi ngay 5% Máu tối đa cho đồng đội thấp máu nhất.',
+    passiveKind: 'froggy_pond_mist',
     accentColor: '#34d399',
     quote: 'Ọp ẹp! Uống một ngụm nước mát là khỏe ngay!',
   },
@@ -431,9 +467,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 98,
     critChance: 0.12,
     skillName: 'Khúc Nhạc Hăng Say',
-    skillDesc: 'Tăng +35% Tấn Công và +35% Tốc Đánh cho toàn đồng đội trong 6s.',
+    skillDesc: 'Tăng +35% Tấn Công & +35% Tốc Đánh cho toàn đội 6s, kèm sóng âm 115% ATK đẩy lùi quái.',
     skillCooldown: 10,
     skillKind: 'buff_team',
+    passiveName: 'Nhịp Điệu Sôi Động',
+    passiveDesc: 'Cứ mỗi 5 đòn đánh thường, thổi kèn tăng +18% Tốc Đánh toàn đội trong 2.5s.',
+    passiveKind: 'duck_tempo_beat',
     accentColor: '#facc15',
     quote: 'Quạc quạc! Nghe tiếng kèn đồng mà xung phong nhé!',
   },
@@ -454,9 +493,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 105,
     critChance: 0.14,
     skillName: 'Bình Thuốc Bỏng Rát',
-    skillDesc: 'Gây độc theo thời gian, giảm 35% Giáp & 25% Sát thương toàn bộ quái 5.5s.',
+    skillDesc: 'Ném bình axit gây 140% ATK, nhiễm độc nặng, giảm 35% Giáp & 25% Sát thương toàn bộ quái 5.5s.',
     skillCooldown: 9.5,
     skillKind: 'debuff_enemies',
+    passiveName: 'Vuốt Độc Ngấm Sâu',
+    passiveDesc: 'Đòn đánh thường tẩm độc gây thêm 28% ATK theo thời gian & giảm 12% Giáp quái.',
+    passiveKind: 'cat_venom_claw',
     accentColor: '#a855f7',
     quote: 'Meo~ Thuốc mới pha chế, quái vật nếm thử xem!',
   },
@@ -477,9 +519,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 74,
     critChance: 0.06,
     skillName: 'Mai Rùa Chấn Động',
-    skillDesc: 'Dậm đất gây 180% ATK, làm choáng quái 2.2s & tự hồi 28% Máu.',
+    skillDesc: 'Dậm đất gây 180% ATK, làm choáng quái 2.2s, đẩy lùi & tự hồi 28% Máu.',
     skillCooldown: 10.5,
     skillKind: 'stun_slam',
+    passiveName: 'Mai Đá Phản Lực',
+    passiveDesc: 'Giảm 14% sát thương nhận vào và phản ngược 32% ATK lên quái vừa tấn công mình.',
+    passiveKind: 'turtle_iron_shell',
     accentColor: '#38bdf8',
     quote: 'Chậm mà chắc, không cơn bão nào lay nổi mai ta!',
   },
@@ -500,9 +545,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 96,
     critChance: 0.18,
     skillName: 'Thiên Thạch Lá Phong',
-    skillDesc: 'Triệu hồi 3 cầu lửa lớn giáng xuống đội hình quái gây 310% ATK sát thương.',
+    skillDesc: 'Triệu hồi 3 cầu lửa lớn giáng liên hoàn xuống đội hình quái (310% ATK) & thiêu đốt 4s.',
     skillCooldown: 10,
     skillKind: 'meteor_aoe',
+    passiveName: 'Tàn Lửa Bùng Cháy',
+    passiveDesc: 'Đòn đánh thường phát nổ lửa nhỏ quanh mục tiêu gây thêm 45% ATK sát thương lan.',
+    passiveKind: 'redpanda_ember_splash',
     accentColor: '#ef4444',
     quote: 'Ngọn lửa mùa thu sẽ quét sạch bóng tối!',
   },
@@ -523,9 +571,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 132,
     critChance: 0.3,
     skillName: 'Ảnh Phân Thân',
-    skillDesc: 'Chém 4 nhát chớp nhoáng vào kẻ địch mạnh nhất (340% ATK) & +40% Chí mạng.',
+    skillDesc: 'Lướt chém 4 nhát liên hoàn vào kẻ địch mạnh nhất (tổng 340% ATK) & +40% Chí mạng 5s.',
     skillCooldown: 8.5,
     skillKind: 'crit_dash',
+    passiveName: 'Tàn Ảnh Né Tránh',
+    passiveDesc: 'Có 22% cơ hội né hoàn toàn đòn cận chiến và cú đánh kế tiếp chắc chắn Chí Mạng!',
+    passiveKind: 'fox_shadow_evade',
     accentColor: '#e2e8f0',
     quote: 'Xoẹt! Chưa kịp chớp mắt đã xong trận rồi.',
   },
@@ -546,9 +597,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 98,
     critChance: 0.14,
     skillName: 'Rèn Vàng Siêu Tốc',
-    skillDesc: 'Giảm ngay 45% hồi chiêu hiện tại cho đồng đội & tăng +25% Công trong 5s.',
+    skillDesc: 'Giảm ngay 45% hồi chiêu hiện tại cho đồng đội, tăng +25% Công 5s & đập búa 150% ATK.',
     skillCooldown: 11,
     skillKind: 'cdr_forge',
+    passiveName: 'Bánh Răng Tăng Tốc',
+    passiveDesc: 'Khi Hamster còn đứng trên sân, toàn đội hồi chiêu nhanh hơn +12% mỗi giây.',
+    passiveKind: 'hamster_overclock',
     accentColor: '#f59e0b',
     quote: 'Cộp cộp! Trang bị sáng bóng, chiêu thức sẵn sàng!',
   },
@@ -569,9 +623,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 90,
     critChance: 0.18,
     skillName: 'Suối Nguồn Cam Quýt',
-    skillDesc: 'Hồi 26% Máu + tạo Khiên 22% cho cả đội, buff +35% Công & làm chậm quái 35%!',
+    skillDesc: 'Hồi 26% Máu + tạo Khiên 22% cho cả đội, buff +35% Công & làm chậm quái 35% trong 4.5s!',
     skillCooldown: 11,
     skillKind: 'citrus_miracle',
+    passiveName: 'Thiền Định An Nhiên',
+    passiveDesc: 'Tỏa hào quang cam quýt hồi 1.8% Máu/giây cho cả đội & giảm 10% sát thương Boss.',
+    passiveKind: 'capybara_zen_aura',
     accentColor: '#fbbf24',
     quote: 'Thư giãn đi nào... mọi thử thách rồi cũng qua êm đẹp.',
   },
@@ -595,6 +652,9 @@ export const ANIMALS: AnimalDef[] = [
     skillDesc: 'Phóng sóng nước gây 140% ATK lên quái, hồi 22% Máu & +25% Tốc Đánh toàn đội 5s.',
     skillCooldown: 8.5,
     skillKind: 'koi_wave',
+    passiveName: 'Thủy Triều May Mắn',
+    passiveDesc: 'Mỗi khi tung chiêu hoặc vượt 1 đợt quái, thưởng thêm +3 Vàng & hồi 8% Máu cả đội.',
+    passiveKind: 'koi_lucky_tide',
     accentColor: '#fb923c',
     quote: 'Vẫy đuôi một cái là may mắn gõ cửa cả đàn!',
   },
@@ -615,9 +675,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 84,
     critChance: 0.1,
     skillName: 'Phồng Gai Bộc Phát',
-    skillDesc: 'Bơm khiên 30% Máu cho toàn đội, bắn gai gây 175% ATK & đẩy lùi lũ quái!',
+    skillDesc: 'Bơm khiên 30% Máu cho toàn đội, bắn gai 360° gây 175% ATK & đẩy lùi lũ quái!',
     skillCooldown: 9.5,
     skillKind: 'puffer_thorns',
+    passiveName: 'Áo Gai Phồng To',
+    passiveDesc: 'Khi trúng đòn cận chiến, bắn gai phản 45% ATK & làm chậm kẻ tấn công 25%.',
+    passiveKind: 'puffer_spike_armor',
     accentColor: '#fde047',
     quote: 'Chọc ta giận là phồng to gấp ba lần đấy nhé!',
   },
@@ -638,9 +701,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 102,
     critChance: 0.16,
     skillName: 'Mực Tím Mù Mịt',
-    skillDesc: 'Phun mực gây 190% ATK, giảm 40% Giáp, 30% Tốc đánh & Sát thương quái 5.5s.',
+    skillDesc: 'Phun mực gây 190% ATK, giảm 40% Giáp, 30% Tốc đánh & 30% Sát thương quái 5.5s.',
     skillCooldown: 9.5,
     skillKind: 'octopus_ink',
+    passiveName: 'Xúc Tu Quấn Chặt',
+    passiveDesc: 'Mỗi 4 đòn đánh thường quất xúc tu lan 2 mục tiêu & giảm 20% tốc đánh quái 2.5s.',
+    passiveKind: 'octopus_tentacle_snare',
     accentColor: '#c084fc',
     quote: 'Tám xúc tu cùng lúc, quái vật chạy đằng trời!',
   },
@@ -661,9 +727,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 94,
     critChance: 0.24,
     skillName: 'Càng Kẹp Sấm Sét',
-    skillDesc: 'Kẹp nghiền nát kẻ địch mạnh nhất (330% ATK xuyên giáp) & chấn động 140% ATK xung quanh!',
+    skillDesc: 'Kẹp nghiền kẻ địch mạnh nhất (330% ATK xuyên giáp) & chấn động 140% ATK + choáng 1.2s!',
     skillCooldown: 8.5,
     skillKind: 'crab_crush',
+    passiveName: 'Càng Vàng Phá Giáp',
+    passiveDesc: 'Đòn đánh thường xuyên 35% Giáp địch & gây thêm 4% HP tối đa (tối đa 150% ATK) lên Boss.',
+    passiveKind: 'crab_armor_breaker',
     accentColor: '#f43f5e',
     quote: 'Càng vàng đã kẹp là không bao giờ nhả!',
   },
@@ -684,9 +753,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 96,
     critChance: 0.14,
     skillName: 'Trượt Băng Tuyết Lở',
-    skillDesc: 'Gây 185% ATK sát thương băng diện rộng & làm chậm toàn bộ quái 45% trong 5s.',
+    skillDesc: 'Gây 185% ATK sát thương băng diện rộng, đóng băng quái 1.2s & làm chậm 45% trong 5s.',
     skillCooldown: 9,
     skillKind: 'penguin_blizzard',
+    passiveName: 'Hàn Khí Băng Giá',
+    passiveDesc: 'Đòn đánh thường làm chậm quái 22%; bắn trúng quái đang bị chậm gây thêm +20% sát thương!',
+    passiveKind: 'penguin_frostbite',
     accentColor: '#7dd3fc',
     quote: 'Ú òa! Lạnh đến mức quái vật cũng đứng hình luôn!',
     unlockHint: 'Vượt Màn 7 / Gacha / Cửa Hàng',
@@ -708,9 +780,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 104,
     critChance: 0.2,
     skillName: 'Vẫy Tay Chiêu Tài',
-    skillDesc: 'Tăng +35% Công & +25% Chí Mạng cả đội 6s, đồng thời rơi ngay +12 Vàng thưởng!',
+    skillDesc: 'Bắn mưa xu vàng 165% ATK, tăng +35% Công & +25% Chí Mạng cả đội 6s, rơi ngay +12 Vàng thưởng!',
     skillCooldown: 10,
     skillKind: 'maneki_fortune',
+    passiveName: 'Nam Châm Tài Lộc',
+    passiveDesc: 'Tăng +12% Chí Mạng bản thân; mỗi đòn Chí Mạng có 40% cơ hội rớt ngay +2 Vàng!',
+    passiveKind: 'maneki_gold_magnet',
     accentColor: '#fbbf24',
     quote: 'Meow~ Vẫy tay một cái là vàng rơi đầy túi!',
     unlockHint: 'Vượt Màn 8 / Gacha / Cửa Hàng',
@@ -735,6 +810,9 @@ export const ANIMALS: AnimalDef[] = [
     skillDesc: 'Bơm Khiên 28% Máu toàn đội, gây 220% ATK & làm choáng lũ quái 2.4s!',
     skillCooldown: 10,
     skillKind: 'panda_taiji',
+    passiveName: 'Bụng Bự Đàn Hồi',
+    passiveDesc: 'Mỗi 4 đòn đánh tung Cước Thái Cực gây 110% ATK diện rộng & tự tạo Khiên 10% Máu.',
+    passiveKind: 'panda_iron_belly',
     accentColor: '#f8fafc',
     quote: 'Bánh bao nóng hổi xong rồi ăn một chưởng Thái Cực nào!',
     unlockHint: 'Vượt Màn 9 / Gacha / Cửa Hàng',
@@ -756,9 +834,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 114,
     critChance: 0.28,
     skillName: 'Cửu Vĩ Thiên Hỏa',
-    skillDesc: 'Phóng 9 hồ hỏa gây 360% ATK xuyên 40% Giáp, thiêu đốt quái & tự hồi 25% Máu!',
+    skillDesc: 'Phóng 9 hồ hỏa gây 360% ATK xuyên 40% Giáp, thiêu đốt quái 5s & tự hồi 25% Máu!',
     skillCooldown: 9.5,
     skillKind: 'kitsune_nineflame',
+    passiveName: 'Ma Hỏa Chín Đuôi',
+    passiveDesc: 'Đòn đánh thường thiêu đốt 35% ATK & tích ấn tăng tối đa +30% uy lực chiêu.',
+    passiveKind: 'kitsune_spirit_fire',
     accentColor: '#fb7185',
     quote: 'Chín ngọn lửa thiêng sẽ thiêu rụi mọi bóng tối!',
     unlockHint: 'Vượt Màn 10 / Gacha / Cửa Hàng',
@@ -783,6 +864,9 @@ export const ANIMALS: AnimalDef[] = [
     skillDesc: 'Gây 420% ATK toàn màn hình, làm choáng 2.5s, hồi 28% Máu & tạo Khiên 25% cả đội!',
     skillCooldown: 9,
     skillKind: 'celestial_starfall',
+    passiveName: 'Tinh Tú Cộng Hưởng',
+    passiveDesc: 'Mỗi 3 đòn đánh gọi Tia Tinh Tú giáng xuống 150% ATK diện rộng & giảm 0.6s hồi chiêu.',
+    passiveKind: 'dragon_astral_echo',
     accentColor: '#2dd4bf',
     quote: 'Chỉ 0,01% kỳ tích mới triệu hồi được ánh sáng tinh tú của ta!',
     unlockHint: 'ĐỘC QUYỀN Sự Kiện Giới Hạn 0,01%',
@@ -804,9 +888,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 98,
     critChance: 0.2,
     skillName: 'Khúc Hát Dễ Thương',
-    skillDesc: 'Hồi 30% Máu + Khiên 25% cả đội, tăng +30% Công & Giáp trong 6s!',
+    skillDesc: 'Hồi 30% Máu + Khiên 25% cả đội, tăng +30% Công & +30% Giáp trong 6s!',
     skillCooldown: 9.5,
     skillKind: 'chiikawa_song',
+    passiveName: 'Dũng Khí Nhỏ Bé',
+    passiveDesc: 'Khi đồng đội dưới 50% Máu, hồi khẩn cấp 10% Máu & tăng +25% Công cả đội 4s (hồi 12s).',
+    passiveKind: 'chiikawa_tiny_courage',
     accentColor: '#f9a8d4',
     quote: 'N-na... na-na! Cùng cố gắng nhé!',
     unlockHint: 'ĐỘC QUYỀN Sự Kiện Chiikawa Limited',
@@ -828,9 +915,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 94,
     critChance: 0.22,
     skillName: 'Thương Sasumata',
-    skillDesc: 'Quét thương gây 290% ATK diện rộng, làm choáng 2.3s & tạo Khiên 26% toàn đội!',
+    skillDesc: 'Quét thương gây 290% ATK diện rộng, đẩy lùi, làm choáng 2.3s & tạo Khiên 26% toàn đội!',
     skillCooldown: 9.5,
     skillKind: 'hachiware_spear',
+    passiveName: 'Bạn Thân Che Chở',
+    passiveDesc: 'Lần đầu 1 đồng đội sắp gục, Hachiware lao ra che chắn giúp sống sót với 25% HP + 20% Khiên!',
+    passiveKind: 'hachiware_loyal_shield',
     accentColor: '#38bdf8',
     quote: 'Kiểu gì rồi cũng ổn thôi mà! Đỡ đòn này nhé!',
     unlockHint: 'ĐỘC QUYỀN Sự Kiện Chiikawa Limited',
@@ -852,9 +942,12 @@ export const ANIMALS: AnimalDef[] = [
     moveSpeed: 124,
     critChance: 0.34,
     skillName: 'Yaha! Pháo Nổ Liên Hoàn',
-    skillDesc: 'Gây 390% ATK nổ diện rộng, làm chậm quái 40% & +45% Tốc Đánh + Chí mạng 5s!',
+    skillDesc: 'Ném 5 quả pháo nổ 390% ATK diện rộng, làm chậm quái 40% & +45% Tốc Đánh + Chí mạng 5s!',
     skillCooldown: 8.5,
     skillKind: 'usagi_chaos',
+    passiveName: 'Siêu Quậy Nảy Bật',
+    passiveDesc: 'Đòn đánh thường nảy sang 1 quái gần đó (55% ATK) & mỗi đòn giảm 0.25s hồi chiêu!',
+    passiveKind: 'usagi_hyper_bounce',
     accentColor: '#fde047',
     quote: 'Yaha! Uraaa!! (Nổ tung đội hình quái vật!)',
     unlockHint: 'ĐỘC QUYỀN Sự Kiện Chiikawa Limited',
@@ -1696,7 +1789,7 @@ export const STAGES: StageDef[] = [
       {
         speakerId: 'shiba',
         speakerName: 'Cún Shiba Kiếm Sĩ',
-        text: 'Chúng ta đã làm được rồi!! Biệt Đội Thú Cưng Pixel chính thức trở thành Huyền Thoại Bất Tử!',
+        text: 'Chúng ta đã làm được rồi!! Biệt Đội Thú Cưng 128-Bit chính thức trở thành Huyền Thoại Bất Tử!',
       },
     ],
     waves: [
@@ -1721,10 +1814,10 @@ export const LIMITED_EVENT_TEN_COST = 220;
 export const LIMITED_EVENT_FIFTY_COST = 1000;
 
 export const CHIIKAWA_EVENT_PET_IDS = ['chiikawa', 'hachiware', 'usagi'] as const;
-export const CHIIKAWA_EVENT_RATE = 0.003; // 0.3% total (~0.1% each Chiikawa/Hachiware/Usagi — limited rất khó ra!)
-export const CHIIKAWA_EVENT_SINGLE_COST = 30;
-export const CHIIKAWA_EVENT_TEN_COST = 270;
-export const CHIIKAWA_EVENT_FIFTY_COST = 1200;
+export const CHIIKAWA_EVENT_RATE = 0.003; // 0.3% total (0.1% per pet)
+export const CHIIKAWA_EVENT_SINGLE_COST = 25;
+export const CHIIKAWA_EVENT_TEN_COST = 220;
+export const CHIIKAWA_EVENT_FIFTY_COST = 1000;
 
 export interface JunkEventItem {
   id: string;

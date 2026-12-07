@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'Biệt Đội Thú Cưng Pixel',
-          short_name: 'Biệt Đội Pet',
+          name: 'PokéWorld Pixel — Thế Giới Mở Co-op',
+          short_name: 'PokéWorld',
           description:
-            'Game chiến thuật 2D pixel gacha đội quân thú cưng dễ thương, sự kiện Chiikawa, Club Co-op săn Boss và Mini-Game 1-4 người.',
+            'Game Pokémon thế giới mở đồ họa pixel cho Android Mobile: Co-op 1-4 người, Gacha bằng vé, bắt Pokémon, Nhà Y Tá Joy, Shop & Boss Farm Tiền.',
           lang: 'vi',
           dir: 'ltr',
           categories: ['games', 'entertainment'],

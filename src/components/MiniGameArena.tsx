@@ -8,7 +8,7 @@ import {
   computeMiniGamePlacementReward,
 } from '../game/miniGameTypes';
 import { PlayerProgress } from '../game/rules';
-import { getPixelSpriteCanvas } from '../game/pixelSprites';
+import { getHdSpriteCanvas } from '../game/pixelSprites';
 import { audioEngine } from '../game/audioEngine';
 
 interface MiniGameArenaProps {
@@ -219,80 +219,106 @@ export function MiniGameArena({
 
       const w = canvas.width;
       const h = canvas.height;
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      // Starlight Sky & Meadow Floor
-      const sky = ['#0f172a', '#1e1b4b', '#312e81', '#1e3a5f'];
-      const bandH = Math.ceil((h * 0.72) / sky.length);
-      sky.forEach((col, i) => {
-        ctx.fillStyle = col;
-        ctx.fillRect(0, i * bandH, w, bandH + 2);
-      });
+      // Smooth 128-bit Starlight Sky & Meadow Floor
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+      skyGrad.addColorStop(0, '#0b0e17');
+      skyGrad.addColorStop(0.5, '#1e1b4b');
+      skyGrad.addColorStop(1, '#1e3a5f');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, Math.round(h * 0.72));
 
       // Twinkling background stars
       for (let i = 0; i < 24; i++) {
         const sx = (i * 97 + 31) % (w - 20);
         const sy = (i * 53 + 17) % 210;
         ctx.fillStyle = Math.sin(time * 2.5 + i) > 0 ? '#fde047' : '#94a3b8';
-        ctx.fillRect(sx, sy, 3, 3);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      ctx.fillStyle = '#14532d';
-      ctx.fillRect(0, 240, w, 12);
-      ctx.fillStyle = '#166534';
-      ctx.fillRect(0, 252, w, h - 252);
+      const floorGrad = ctx.createLinearGradient(0, 240, 0, h);
+      floorGrad.addColorStop(0, '#14532d');
+      floorGrad.addColorStop(1, '#0b2e1b');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, 240, w, h - 240);
 
-      // Draw Falling Items
+      // Draw Falling 128-bit Glowing Items
       if (state) {
         for (const item of state.items) {
           const ix = Math.round(item.x);
           const iy = Math.round(item.y);
           if (item.kind === 'star') {
-            ctx.fillStyle = '#fde047';
-            ctx.fillRect(ix - 8, iy - 8, 16, 16);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(ix - 3, iy - 3, 6, 6);
+            const sg = ctx.createRadialGradient(ix, iy, 2, ix, iy, 14);
+            sg.addColorStop(0, '#ffffff');
+            sg.addColorStop(0.45, '#fde047');
+            sg.addColorStop(1, 'rgba(253,224,71,0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(ix, iy, 14, 0, Math.PI * 2);
+            ctx.fill();
           } else if (item.kind === 'gem') {
-            ctx.fillStyle = '#38bdf8';
-            ctx.fillRect(ix - 9, iy - 9, 18, 18);
-            ctx.fillStyle = '#e879f9';
-            ctx.fillRect(ix - 5, iy - 5, 10, 10);
+            const gg = ctx.createRadialGradient(ix, iy, 2, ix, iy, 15);
+            gg.addColorStop(0, '#f0abfc');
+            gg.addColorStop(0.5, '#38bdf8');
+            gg.addColorStop(1, 'rgba(56,189,248,0)');
+            ctx.fillStyle = gg;
+            ctx.beginPath();
+            ctx.arc(ix, iy, 15, 0, Math.PI * 2);
+            ctx.fill();
           } else {
             // Bomb
             ctx.fillStyle = '#0f172a';
-            ctx.fillRect(ix - 10, iy - 10, 20, 20);
+            ctx.beginPath();
+            ctx.arc(ix, iy, 11, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = '#ef4444';
-            ctx.fillRect(ix - 5, iy - 5, 10, 10);
+            ctx.beginPath();
+            ctx.arc(ix, iy, 5, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = '#fde047';
-            ctx.fillRect(ix - 2, iy - 14, 4, 4);
+            ctx.beginPath();
+            ctx.arc(ix, iy - 13, 3, 0, Math.PI * 2);
+            ctx.fill();
           }
         }
 
-        // Draw Players (1-4)
+        // Draw Players (1-4) at 128-bit HD resolution
         const frame = Math.floor(time * 4) % 2;
         for (const p of state.players) {
           const px = Math.round(p.x);
           const py = Math.round(p.y);
           const isMe = p.id === myIdRef.current;
 
-          ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.fillRect(px - 20, py + 16, 40, 8);
+          const psg = ctx.createRadialGradient(px, py + 20, 2, px, py + 20, 22);
+          psg.addColorStop(0, 'rgba(2,6,23,0.55)');
+          psg.addColorStop(1, 'rgba(2,6,23,0)');
+          ctx.fillStyle = psg;
+          ctx.beginPath();
+          ctx.ellipse(px, py + 20, 22, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
 
           if (isMe) {
             ctx.strokeStyle = '#fde047';
             ctx.lineWidth = 2;
-            ctx.strokeRect(px - 26, py - 26, 52, 52);
+            ctx.beginPath();
+            ctx.ellipse(px, py + 20, 24, 9, 0, 0, Math.PI * 2);
+            ctx.stroke();
           }
 
-          const sprite = getPixelSpriteCanvas(p.avatarId, frame, 3, p.stunTimer > 0 && Math.floor(time * 10) % 2 === 0);
-          if (sprite) {
-            ctx.drawImage(sprite, px - sprite.width / 2, py - sprite.height / 2);
+          const hdSprite = getHdSpriteCanvas(p.avatarId, frame, p.stunTimer > 0 && Math.floor(time * 10) % 2 === 0);
+          if (hdSprite) {
+            const pSz = 54;
+            ctx.drawImage(hdSprite, px - pSz / 2, py - pSz / 2, pSz, pSz);
           }
 
-          ctx.font = 'bold 11px "Chakra Petch", sans-serif';
+          ctx.font = '700 12px "Bricolage Grotesque", sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = isMe ? '#fde047' : '#e2e8f0';
-          ctx.fillText(`${p.name} (${p.score})`, px, py - 30);
+          ctx.fillText(`${p.name} (${p.score})`, px, py - 32);
           if (p.stunTimer > 0) {
             ctx.fillStyle = '#fb7185';
             ctx.fillText('CHOÁNG!', px, py + 34);
@@ -425,7 +451,7 @@ export function MiniGameArena({
                 const t = e.touches[0];
                 if (t) handleCanvasPointer(t.clientX, t.clientY);
               }}
-              className="w-full h-auto block pixelated cursor-crosshair touch-none"
+              className="w-full h-auto block cursor-crosshair touch-none"
             />
 
             {roomState?.status === 'lobby' && (

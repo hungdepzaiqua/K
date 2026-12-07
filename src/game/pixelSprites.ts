@@ -23,7 +23,7 @@ const ANIMAL_SPRITES: Record<string, SpriteSpec> = {
     frames: [
       [
         '....KK....KK....',
-        '...KOOKEEPPOK...',
+        '...KOPKKKKPOK...',
         '...KOOOOOOOOK...',
         '..KOOOOOOOOOOK..',
         '..KOKWWWWWWKOK..',
@@ -42,7 +42,7 @@ const ANIMAL_SPRITES: Record<string, SpriteSpec> = {
       [
         '................',
         '....KK....KK....',
-        '...KOOKEEPPOK...',
+        '...KOPKKKKPOK...',
         '..KOOOOOOOOOOK..',
         '..KOKWWWWWWKOK..',
         '..KOWWKWWKWWOK..',
@@ -624,7 +624,7 @@ const ANIMAL_SPRITES: Record<string, SpriteSpec> = {
         '.KPPCPPPPPCPPPL.',
         '..KPPPPPPPPPPK..',
         '..KDDDDDDDDDDK..',
-        '.KPPTKPTKPTKPTK.',
+        '.KPPDKPDKPDKPPK.',
         'KPPK.KPKKPK.KPPK',
         'KDK..KDK.KDK.KDK',
         '.K...KDK.KDK..K.',
@@ -642,7 +642,7 @@ const ANIMAL_SPRITES: Record<string, SpriteSpec> = {
         '.KPPPKKPPKKPPPK.',
         '.KPPCPPPPPCPPPL.',
         '..KDDDDDDDDDDK..',
-        '.KPTK.KPKKPK.KPK',
+        '.KPDK.KPKKPK.KPK',
         'KPPK.KDK..KDKPPK',
         'KDK..K......KKDK',
         '.K............K.',
@@ -1777,6 +1777,152 @@ const MONSTER_SPRITES: Record<string, SpriteSpec> = {
       ],
     ],
   },
+  shadow_blob: {
+    palette: {
+      '.': 'transparent',
+      K: '#21182f',
+      P: '#a855f7',
+      L: '#d8b4fe',
+      D: '#6b21a8',
+      W: '#ffffff',
+      R: '#f43f5e',
+    },
+    frames: [
+      [
+        '................',
+        '.....KKKKKK.....',
+        '...KKPLLLLLKK...',
+        '..KPPPPPPPPPPK..',
+        '.KPPPWKPPKWPPPK.',
+        '.KPPPPPPPPPPPPK.',
+        '.KPRRRWWWWPPPRK.',
+        '..KPPPPPPPPPPK..',
+        '..KDDDDDDDDDDK..',
+        '...KKKKKKKKKK...',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+      ],
+      [
+        '................',
+        '......KKKK......',
+        '....KKPPPPKK....',
+        '...KPPPPPPPPK...',
+        '..KPPWKPWPKPPK..',
+        '.KPPPPPPPPPPPPK.',
+        '.KPRRRWWWWPPPRK.',
+        '..KPPPPPPPPPPK..',
+        '..KDDDDDDDDDDK..',
+        '...KKKKKKKKKK...',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................',
+      ],
+    ],
+  },
+  giant_mushroom_mob: {
+    palette: {
+      '.': 'transparent',
+      K: '#2b1530',
+      P: '#ec4899',
+      L: '#fbcfe8',
+      W: '#fffdf9',
+      D: '#831843',
+    },
+    frames: [
+      [
+        '....KKKKKKKK....',
+        '..KKPPPPPPPPKK..',
+        '.KPLPPLPPLPPLPK.',
+        'KPPPPPPPPPPPPPPK',
+        'KPLPPPPPPPPPPPLK',
+        'KKKKKKKKKKKKKKKK',
+        '...KWWWWWWWWK...',
+        '..KWWKWWWWKWWK..',
+        '..KWWWWWWWWWWK..',
+        '..KDDDDDDDDDDK..',
+        '..KWWWWWWWWWWK..',
+        '...KWWK..KWWK...',
+        '...KDDK..KDDK...',
+        '................',
+        '................',
+        '................',
+      ],
+      [
+        '................',
+        '....KKKKKKKK....',
+        '..KKPPPPPPPPKK..',
+        '.KPLPPLPPLPPLPK.',
+        'KPPPPPPPPPPPPPPK',
+        'KPLPPPPPPPPPPPLK',
+        'KKKKKKKKKKKKKKKK',
+        '...KWWWWWWWWK...',
+        '..KWWKWWWWKWWK..',
+        '..KWWWWWWWWWWK..',
+        '..KDDDDDDDDDDK..',
+        '..KWWK....KWWK..',
+        '..KDDK....KDDK..',
+        '................',
+        '................',
+        '................',
+      ],
+    ],
+  },
+  chii_boss_shadow: {
+    palette: {
+      '.': 'transparent',
+      K: '#110c1f',
+      P: '#f472b6',
+      Y: '#fde047',
+      D: '#3b0764',
+      R: '#e11d48',
+      W: '#ffffff',
+    },
+    frames: [
+      [
+        '....KKKKKKKK....',
+        '..KKYYYYYYYYKK..',
+        '.KYYPPPPPPPPYYK.',
+        'KYYPWWPWWPWWPYYK',
+        'KYPPWWWWWWWWPPYK',
+        'KYYPPPPPPPPPPYYK',
+        'KKKDDDDDDDDDDKKK',
+        'KDDDDYRWWDRYDDDK',
+        'KDDDDYYYYYYDDDDK',
+        'KDDRRRYYYYRRRDDK',
+        'KKDDDDYYYYDDDDKK',
+        '..KDDDDDDDDDDK..',
+        '..KPPPK..KPPPK..',
+        '..KYYK....KYYK..',
+        '................',
+        '................',
+      ],
+      [
+        '................',
+        '....KKKKKKKK....',
+        '..KKYYYYYYYYKK..',
+        '.KYYPPPPPPPPYYK.',
+        'KYYPWWPWWPWWPYYK',
+        'KYPPWWWWWWWWPPYK',
+        'KYYPPPPPPPPPPYYK',
+        'KKKDDDDDDDDDDKKK',
+        'KKDDDYRWWDRYYDDK',
+        'KDDDDYYYYYYDDDDK',
+        'KDDRRRYYYYRRRDDK',
+        '.KKDDYYYYYYDDKK.',
+        '..KDDDDDDDDDDK..',
+        '.KPPPK....KPPPK.',
+        '.KYYK......KYYK.',
+        '................',
+      ],
+    ],
+  },
 };
 
 const CARD_SPRITES: Record<string, SpriteSpec> = {
@@ -2160,8 +2306,233 @@ const CARD_SPRITES: Record<string, SpriteSpec> = {
   },
 };
 
+const hdSpriteCanvasCache = new Map<string, HTMLCanvasElement>();
 const spriteCanvasCache = new Map<string, HTMLCanvasElement>();
 const spriteDataUrlCache = new Map<string, string>();
+
+function parseHexColor(hex: string): [number, number, number, number] {
+  if (!hex || hex === 'transparent') return [0, 0, 0, 0];
+  let clean = hex.trim();
+  if (clean.startsWith('#')) clean = clean.slice(1);
+  if (clean.length === 3) {
+    clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+  }
+  if (clean.length !== 6) return [200, 200, 200, 255];
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return [r, g, b, 255];
+}
+
+function scale2xMatrix(src: Int16Array, w: number, h: number): { data: Int16Array; w: number; h: number } {
+  const nw = w * 2;
+  const nh = h * 2;
+  const dst = new Int16Array(nw * nh);
+  const at = (x: number, y: number): number => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return 0;
+    return src[y * w + x];
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = at(x, y);
+      const a = at(x, y - 1);
+      const b = at(x + 1, y);
+      const c = at(x - 1, y);
+      const d = at(x, y + 1);
+
+      let e0 = p;
+      let e1 = p;
+      let e2 = p;
+      let e3 = p;
+      if (a !== d && c !== b) {
+        e0 = c === a ? a : p;
+        e1 = a === b ? b : p;
+        e2 = c === d ? c : p;
+        e3 = b === d ? d : p;
+      }
+
+      const dx = x * 2;
+      const dy = y * 2;
+      dst[dy * nw + dx] = e0;
+      dst[dy * nw + dx + 1] = e1;
+      dst[(dy + 1) * nw + dx] = e2;
+      dst[(dy + 1) * nw + dx + 1] = e3;
+    }
+  }
+  return { data: dst, w: nw, h: nh };
+}
+
+function render128BitHdCanvas(spec: SpriteSpec, fIdx: number, flashWhite: boolean): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const grid = spec.frames[fIdx];
+  const rows = grid.length;
+  const cols = grid[0].length;
+
+  // Build palette lookup (0 = transparent, 1..N = colors)
+  const charToIdx = new Map<string, number>();
+  const colors: Array<[number, number, number, number]> = [[0, 0, 0, 0]];
+  const isOutline: boolean[] = [false];
+
+  for (const [ch, hex] of Object.entries(spec.palette)) {
+    if (ch === '.' || hex === 'transparent') continue;
+    const rgba = parseHexColor(hex);
+    const lum = 0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2];
+    charToIdx.set(ch, colors.length);
+    colors.push(rgba);
+    isOutline.push(lum < 60);
+  }
+
+  let curW = cols;
+  let curH = rows;
+  let mat: Int16Array = new Int16Array(curW * curH);
+  for (let y = 0; y < rows; y++) {
+    const row = grid[y];
+    for (let x = 0; x < cols; x++) {
+      mat[y * curW + x] = charToIdx.get(row[x]) ?? 0;
+    }
+  }
+
+  // Upscale 16x16 -> 32x32 -> 64x64 -> 128x128 with EPX smooth diagonal tracing
+  while (curW < 128) {
+    const next = scale2xMatrix(mat, curW, curH);
+    mat = next.data;
+    curW = next.w;
+    curH = next.h;
+  }
+
+  // Compute opaque bounds for volumetric spherical cel-shading
+  let minX = curW;
+  let maxX = 0;
+  let minY = curH;
+  let maxY = 0;
+  for (let y = 0; y < curH; y++) {
+    for (let x = 0; x < curW; x++) {
+      if (mat[y * curW + x] !== 0) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const halfW = Math.max(8, (maxX - minX) * 0.5);
+  const halfH = Math.max(8, (maxY - minY) * 0.5);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = curW;
+  canvas.height = curH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const img = ctx.createImageData(curW, curH);
+  const out = img.data;
+
+  const idxAt = (x: number, y: number): number => {
+    if (x < 0 || x >= curW || y < 0 || y >= curH) return 0;
+    return mat[y * curW + x];
+  };
+
+  for (let y = 0; y < curH; y++) {
+    for (let x = 0; x < curW; x++) {
+      const pIdx = mat[y * curW + x];
+      const o = (y * curW + x) * 4;
+
+      if (pIdx === 0) {
+        // Subtle 1px anti-aliased edge feather for crisp 128-bit console blending
+        const touches =
+          idxAt(x - 1, y) !== 0 ||
+          idxAt(x + 1, y) !== 0 ||
+          idxAt(x, y - 1) !== 0 ||
+          idxAt(x, y + 1) !== 0;
+        if (touches && !flashWhite) {
+          out[o] = 14;
+          out[o + 1] = 18;
+          out[o + 2] = 34;
+          out[o + 3] = 72;
+        }
+        continue;
+      }
+
+      if (flashWhite) {
+        out[o] = 255;
+        out[o + 1] = 255;
+        out[o + 2] = 255;
+        out[o + 3] = 255;
+        continue;
+      }
+
+      const base = colors[pIdx];
+      let r = base[0];
+      let g = base[1];
+      let b = base[2];
+
+      if (isOutline[pIdx]) {
+        // Rich warm-indigo console ink contour
+        out[o] = Math.max(12, Math.round(r * 0.85));
+        out[o + 1] = Math.max(14, Math.round(g * 0.85));
+        out[o + 2] = Math.max(26, Math.round(b * 0.95));
+        out[o + 3] = 255;
+        continue;
+      }
+
+      // 128-bit Cel-Shaded Directional Key Light + Specular Rim + Bounce Shadow
+      const tlIdx = idxAt(x - 4, y - 4);
+      const brIdx = idxAt(x + 4, y + 4);
+      const nearTopLeftEdge = tlIdx === 0 || isOutline[tlIdx];
+      const nearBottomRightEdge = brIdx === 0 || isOutline[brIdx];
+
+      const nx = (x - cx) / halfW;
+      const ny = (y - cy) / halfH;
+      const curvature = (-nx * 0.42 - ny * 0.58) * 16;
+
+      r += curvature;
+      g += curvature;
+      b += curvature * 0.85;
+
+      if (nearTopLeftEdge) {
+        // Warm specular rim highlight
+        r += 26;
+        g += 24;
+        b += 14;
+      } else if (nearBottomRightEdge) {
+        // Cool cel-shaded ambient occlusion shadow
+        r -= 24;
+        g -= 20;
+        b -= 8;
+      }
+
+      out[o] = Math.max(0, Math.min(255, Math.round(r)));
+      out[o + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      out[o + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      out[o + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+export function getHdSpriteCanvas(
+  id: string,
+  frame = 0,
+  flashWhite = false
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const spec = ANIMAL_SPRITES[id] ?? MONSTER_SPRITES[id];
+  if (!spec) return null;
+  const fIdx = Math.abs(frame) % spec.frames.length;
+  const key = `hd_${id}_${fIdx}_${flashWhite ? 'w' : 'n'}`;
+  const cached = hdSpriteCanvasCache.get(key);
+  if (cached) return cached;
+
+  const hd = render128BitHdCanvas(spec, fIdx, flashWhite);
+  if (!hd) return null;
+  hdSpriteCanvasCache.set(key, hd);
+  return hd;
+}
 
 export function getPixelSpriteCanvas(
   id: string,
@@ -2177,64 +2548,52 @@ export function getPixelSpriteCanvas(
   const cached = spriteCanvasCache.get(key);
   if (cached) return cached;
 
-  const grid = spec.frames[fIdx];
-  const rows = grid.length;
-  const cols = grid[0].length;
+  const hd = getHdSpriteCanvas(id, fIdx, flashWhite);
+  if (!hd) return null;
+
+  const cols = spec.frames[fIdx][0].length;
+  const rows = spec.frames[fIdx].length;
+  const targetW = Math.round(cols * pixelScale);
+  const targetH = Math.round(rows * pixelScale);
+  if (targetW === hd.width && targetH === hd.height) {
+    spriteCanvasCache.set(key, hd);
+    return hd;
+  }
+
   const canvas = document.createElement('canvas');
-  canvas.width = cols * pixelScale;
-  canvas.height = rows * pixelScale;
+  canvas.width = targetW;
+  canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(hd, 0, 0, targetW, targetH);
 
-  for (let y = 0; y < rows; y++) {
-    const row = grid[y];
-    for (let x = 0; x < cols; x++) {
-      const ch = row[x];
-      if (ch === '.' || !spec.palette[ch]) continue;
-      ctx.fillStyle = flashWhite ? '#ffffff' : spec.palette[ch];
-      ctx.fillRect(x * pixelScale, y * pixelScale, pixelScale, pixelScale);
-    }
-  }
   spriteCanvasCache.set(key, canvas);
   return canvas;
 }
 
-export function getPixelSpriteDataUrl(id: string, frame = 0, pixelScale = 4): string {
+export function getPixelSpriteDataUrl(id: string, frame = 0, _pixelScale = 4): string {
   if (typeof document === 'undefined') return '';
-  const key = `${id}_${frame}_${pixelScale}`;
+  const key = `hd_url_${id}_${frame}`;
   const cached = spriteDataUrlCache.get(key);
   if (cached) return cached;
-  const canvas = getPixelSpriteCanvas(id, frame, pixelScale, false);
+  const canvas = getHdSpriteCanvas(id, frame, false);
   if (!canvas) return '';
   const url = canvas.toDataURL();
   spriteDataUrlCache.set(key, url);
   return url;
 }
 
-export function getCardPixelSpriteDataUrl(iconKind: string, pixelScale = 4): string {
+export function getCardPixelSpriteDataUrl(iconKind: string, _pixelScale = 4): string {
   if (typeof document === 'undefined') return '';
-  const key = `card_${iconKind}_${pixelScale}`;
+  const key = `hd_card_${iconKind}`;
   const cached = spriteDataUrlCache.get(key);
   if (cached) return cached;
   const spec = CARD_SPRITES[iconKind] ?? CARD_SPRITES.sword;
-  const grid = spec.frames[0];
-  const rows = grid.length;
-  const cols = grid[0].length;
-  const canvas = document.createElement('canvas');
-  canvas.width = cols * pixelScale;
-  canvas.height = rows * pixelScale;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  for (let y = 0; y < rows; y++) {
-    const row = grid[y];
-    for (let x = 0; x < cols; x++) {
-      const ch = row[x];
-      if (ch === '.' || !spec.palette[ch]) continue;
-      ctx.fillStyle = spec.palette[ch];
-      ctx.fillRect(x * pixelScale, y * pixelScale, pixelScale, pixelScale);
-    }
-  }
-  const url = canvas.toDataURL();
+  const hd = render128BitHdCanvas(spec, 0, false);
+  if (!hd) return '';
+  const url = hd.toDataURL();
   spriteDataUrlCache.set(key, url);
   return url;
 }

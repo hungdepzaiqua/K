@@ -13,6 +13,7 @@ import {
   LIMITED_EVENT_PET_ID,
   LIMITED_EVENT_SINGLE_COST,
   LIMITED_EVENT_TEN_COST,
+  POWER_CARDS,
   RARITY_CONFIG,
   getAnimalDef,
 } from '../game/data';
@@ -24,8 +25,10 @@ import {
   PlayerProgress,
   getBiscuitCost,
 } from '../game/rules';
-import { getCardPixelSpriteDataUrl, getPixelSpriteCanvas } from '../game/pixelSprites';
+import { getCardPixelSpriteDataUrl, getHdSpriteCanvas } from '../game/pixelSprites';
 import { PixelSpriteImg } from './PixelSpriteImg';
+import chiikawaStageImg from '../assets/images/chiikawa_stage_128_1796544775085.jpg';
+import gachaAstralImg from '../assets/images/gacha_astral_128_1796544774656.jpg';
 
 export type GachaSubTab = 'chiikawa' | 'limited' | 'pets' | 'cards' | 'biscuit';
 
@@ -69,7 +72,7 @@ export function GachaHubPanel({
     setSubTab(initialSubTab);
   }, [initialSubTab]);
 
-  // Animated Pixel Banner for Chiikawa Event
+  // Animated 128-bit HD Character Showcase on Chiikawa Stage
   useEffect(() => {
     if (subTab !== 'chiikawa') return;
     const canvas = chiikawaCanvasRef.current;
@@ -81,9 +84,9 @@ export function GachaHubPanel({
     let time = 0;
     let lastTs = performance.now();
 
-    const stars = Array.from({ length: 24 }, (_, i) => ({
-      x: ((i * 89 + 23) % 720) + 20,
-      y: ((i * 47 + 15) % 95) + 12,
+    const petals = Array.from({ length: 22 }, (_, i) => ({
+      x: ((i * 89 + 23) % 940) + 10,
+      y: ((i * 47 + 15) % 190) + 8,
       phase: i * 0.7,
     }));
 
@@ -94,71 +97,64 @@ export function GachaHubPanel({
 
       const w = canvas.width;
       const h = canvas.height;
-      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
-      // Pastel twilight-berry gradient sky
-      const skyBands = ['#241638', '#33204f', '#4c2c69', '#6d3c7a'];
-      const bandH = Math.ceil((h * 0.68) / skyBands.length);
-      skyBands.forEach((col, i) => {
-        ctx.fillStyle = col;
-        ctx.fillRect(0, i * bandH, w, bandH + 2);
-      });
+      // Soft bottom atmospheric scrim so characters and names read crisply over key art
+      const scrim = ctx.createLinearGradient(0, h * 0.45, 0, h);
+      scrim.addColorStop(0, 'rgba(15, 14, 28, 0)');
+      scrim.addColorStop(1, 'rgba(15, 14, 28, 0.78)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, w, h);
 
-      // Soft pink crescent moon
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(46, 22, 24, 24);
-      ctx.fillStyle = '#241638';
-      ctx.fillRect(54, 22, 16, 16);
-
-      // Twinkling pixel stars
-      for (const s of stars) {
-        const bright = Math.sin(time * 3.2 + s.phase) > 0;
-        ctx.fillStyle = bright ? '#fef08a' : '#f9a8d4';
-        ctx.fillRect(s.x, s.y, bright ? 4 : 3, bright ? 4 : 3);
+      // Soft drifting sakura glow petals
+      for (const s of petals) {
+        const px = (s.x + time * 18 + Math.sin(time * 2 + s.phase) * 14) % w;
+        const py = (s.y + time * 12) % h;
+        const alpha = 0.45 + 0.35 * Math.sin(time * 2.5 + s.phase);
+        ctx.fillStyle = `rgba(251, 207, 232, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(px, py, 5, 3, time + s.phase, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // Pastel flower meadow ground
-      ctx.fillStyle = '#366858';
-      ctx.fillRect(0, Math.round(h * 0.64), w, 16);
-      ctx.fillStyle = '#4f8c6c';
-      ctx.fillRect(0, Math.round(h * 0.7), w, h);
-
-      for (let fx = 16; fx < w; fx += 44) {
-        ctx.fillStyle = fx % 88 === 16 ? '#f9a8d4' : '#fef08a';
-        ctx.fillRect(fx, Math.round(h * 0.74) + ((fx * 3) % 24), 6, 6);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(fx + 2, Math.round(h * 0.74) + ((fx * 3) % 24) + 2, 2, 2);
-      }
-
-      // Draw Chiikawa, Hachiware & Usagi bouncing happily
-      const frame = Math.floor(time * 3) % 2;
+      // Draw Chiikawa, Hachiware & Usagi bouncing smoothly at 128-bit HD resolution
+      const frame = Math.floor(time * 2.8) % 2;
       const trio = [
-        { id: 'chiikawa', x: w * 0.25, phase: 0, label: 'Chiikawa', color: '#f9a8d4' },
-        { id: 'hachiware', x: w * 0.5, phase: 1.6, label: 'Hachiware', color: '#38bdf8' },
-        { id: 'usagi', x: w * 0.75, phase: 3.1, label: 'Usagi', color: '#fde047' },
+        { id: 'chiikawa', x: w * 0.25, phase: 0, label: 'Chiikawa', color: '#fbcfe8' },
+        { id: 'hachiware', x: w * 0.5, phase: 1.6, label: 'Hachiware', color: '#7dd3fc' },
+        { id: 'usagi', x: w * 0.75, phase: 3.1, label: 'Usagi', color: '#fef08a' },
       ];
 
       for (const char of trio) {
-        const bounce = Math.abs(Math.sin(time * 3.4 + char.phase)) * 10;
+        const bounce = Math.abs(Math.sin(time * 3.2 + char.phase)) * 12;
         const cx = Math.round(char.x);
-        const cy = Math.round(h * 0.62 - bounce);
+        const cy = Math.round(h * 0.56 - bounce);
 
-        // Ground shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
-        ctx.fillRect(cx - 22, Math.round(h * 0.75), 44, 8);
+        const shadowGrad = ctx.createRadialGradient(cx, h * 0.77, 2, cx, h * 0.77, 36);
+        shadowGrad.addColorStop(0, 'rgba(6, 10, 22, 0.65)');
+        shadowGrad.addColorStop(1, 'rgba(6, 10, 22, 0)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, h * 0.77, 36, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-        const sprite = getPixelSpriteCanvas(char.id, frame, 4, false);
-        if (sprite) {
-          ctx.drawImage(sprite, cx - sprite.width / 2, cy - sprite.height / 2);
+        const hdSprite = getHdSpriteCanvas(char.id, frame, false);
+        if (hdSprite) {
+          const sz = 84;
+          ctx.drawImage(hdSprite, cx - sz / 2, cy - sz / 2, sz, sz);
         }
 
-        // Crisp floating label
-        ctx.font = 'bold 13px "Chakra Petch", sans-serif';
+        // Crisp 128-bit label plaque
+        ctx.font = '700 14px "Bricolage Grotesque", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.fillRect(cx - 46, h - 26, 92, 20);
+        ctx.fillStyle = 'rgba(11, 14, 23, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(cx - 52, h - 30, 104, 22, 8);
+        ctx.fill();
         ctx.fillStyle = char.color;
-        ctx.fillText(char.label, cx, h - 12);
+        ctx.fillText(char.label, cx, h - 14);
       }
 
       rafId = requestAnimationFrame(draw);
@@ -285,14 +281,22 @@ export function GachaHubPanel({
       {/* SUBTAB 1: CHIIKAWA LIMITED EVENT */}
       {subTab === 'chiikawa' && (
         <div className="space-y-5">
-          <div className="pixel-panel rounded-xl overflow-hidden border-2 border-pink-400/60 bg-[#21182f]">
-            <canvas
-              ref={chiikawaCanvasRef}
-              width={960}
-              height={216}
-              data-testid="chiikawa-banner-canvas"
-              className="w-full h-auto block pixelated border-b-2 border-pink-400/40"
-            />
+          <div className="pixel-panel rounded-2xl overflow-hidden border border-pink-300/35">
+            <div className="relative w-full h-56 overflow-hidden border-b border-pink-300/25">
+              <img
+                src={chiikawaStageImg}
+                alt="Sân khấu Lễ Hội Ngôi Sao Chiikawa 128-Bit"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+              <canvas
+                ref={chiikawaCanvasRef}
+                width={960}
+                height={224}
+                data-testid="chiikawa-banner-canvas"
+                className="relative z-10 w-full h-full block"
+              />
+            </div>
 
             <div className="p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
               <div className="space-y-2 max-w-2xl">
@@ -370,10 +374,23 @@ export function GachaHubPanel({
       {/* SUBTAB 2: LIMITED 0.01% CELESTIAL DRAGON */}
       {subTab === 'limited' && (
         <div className="space-y-5">
-          <div className="pixel-panel rounded-xl p-6 border-2 border-teal-400/60 bg-gradient-to-r from-[#0e202b] via-[#131e33] to-[#231538] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-            <div className="flex items-start gap-4 max-w-2xl">
-              <div className="w-20 h-20 rounded-xl bg-slate-950/80 border-2 border-teal-400 flex items-center justify-center shrink-0">
-                <PixelSpriteImg spriteId={celestialDef.id} alt={celestialDef.name} size={66} />
+          <div className="relative overflow-hidden rounded-2xl p-6 border border-teal-300/40 shadow-[0_18px_40px_rgba(2,6,23,0.7)] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <img
+              src={gachaAstralImg}
+              alt="Đền triệu hồi Thần Long Tinh Tú 128-Bit"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(95deg, rgba(11,14,23,0.92) 0%, rgba(15,23,42,0.82) 55%, rgba(15,23,42,0.72) 100%)',
+              }}
+            />
+            <div className="relative z-10 flex items-start gap-4 max-w-2xl">
+              <div className="w-20 h-20 rounded-2xl bg-slate-950/85 border border-teal-400/60 flex items-center justify-center shrink-0 shadow-lg">
+                <PixelSpriteImg spriteId={celestialDef.id} alt={celestialDef.name} size={68} />
               </div>
               <div className="space-y-1.5">
                 <div className="text-xs font-mono-num font-bold text-teal-300">
@@ -388,7 +405,7 @@ export function GachaHubPanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 data-testid="limited-pull-1"
@@ -508,7 +525,7 @@ export function GachaHubPanel({
                 Chỉ những Thẻ Bài bạn đã mở khóa (từ vượt màn hoặc Gacha Thẻ) mới xuất hiện trong trận đấu! Thẻ trùng được hoàn Vàng & +2 Đồ Dỏm.
               </p>
               <div className="text-xs text-slate-400 font-mono-num">
-                Thẻ đã sở hữu: {(progress.unlockedCards ?? []).length}/18 thẻ
+                Thẻ đã sở hữu: {(progress.unlockedCards ?? []).length}/{POWER_CARDS.length} thẻ
               </div>
             </div>
 
@@ -549,7 +566,7 @@ export function GachaHubPanel({
                         {rc.label}
                       </div>
                       {artUrl && (
-                        <img src={artUrl} alt={item.card.name} className="w-12 h-12 pixelated" />
+                        <img src={artUrl} alt={item.card.name} className="w-14 h-14 object-contain" />
                       )}
                       <div className="font-display font-bold text-sm text-white">{item.card.name}</div>
                       <p className="text-[11px] text-slate-200 leading-snug">{item.card.description}</p>

@@ -11,6 +11,7 @@ import {
 test('sanitizeProgressForCloud enforces schema bounds and strips invalid animals', () => {
   const base = createInitialProgress(() => 0.1);
   base.gold = -999;
+  base.ruby = 45;
   base.playerName = '   Chỉ Huy Siêu Cấp   ';
   base.squad = ['shiba', 'unknown_beast', 'bunny', 'shiba', 'bunny', 'shiba', 'shiba'];
   base.highestUnlockedStage = 999;
@@ -29,6 +30,7 @@ test('sanitizeProgressForCloud enforces schema bounds and strips invalid animals
   const out = sanitizeProgressForCloud(base, 'uid_123');
   assert.equal(out.ownerId, 'uid_123');
   assert.equal(out.gold, 0);
+  assert.equal(out.ruby, 45);
   assert.equal(out.playerName, 'Chỉ Huy Siêu Cấp');
   assert.equal(out.highestUnlockedStage, 50);
   assert.deepEqual(out.clearedStages, [1, 2, 12]);
@@ -102,4 +104,24 @@ test('sanitizeProgressForCloud and hydrateProgressFromCloud clamp and preserve p
   );
   assert.equal(hydrated.owned.shiba.awakening, 5);
   assert.equal(hydrated.owned.bunny.awakening, 3);
+});
+
+test('sanitizeProgressForCloud and hydrateProgressFromCloud clamp and preserve PvP rankPoints, wins, and losses', () => {
+  const p = createInitialProgress(() => 0.25);
+  p.rankPoints = 1480;
+  p.pvpWins = 12;
+  p.pvpLosses = -4;
+
+  const sanitized = sanitizeProgressForCloud(p, 'uid_pvp');
+  assert.equal(sanitized.rankPoints, 1480);
+  assert.equal(sanitized.pvpWins, 12);
+  assert.equal(sanitized.pvpLosses, 0);
+
+  const hydrated = hydrateProgressFromCloud(
+    sanitized as unknown as Record<string, unknown>,
+    createInitialProgress(() => 0.25)
+  );
+  assert.equal(hydrated.rankPoints, 1480);
+  assert.equal(hydrated.pvpWins, 12);
+  assert.equal(hydrated.pvpLosses, 0);
 });

@@ -378,9 +378,14 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    <strong className="text-amber-200">{def.skillName}:</strong> {def.skillDesc}
-                  </p>
+                  <div className="space-y-1.5 text-xs text-slate-300 leading-relaxed">
+                    <p>
+                      <strong className="text-amber-300">Tuyệt chiêu · {def.skillName}:</strong> {def.skillDesc}
+                    </p>
+                    <p className="text-[11px] text-sky-200/90 bg-slate-900/70 border border-sky-500/25 rounded-lg px-2.5 py-1.5">
+                      <strong className="text-sky-300">Nội tại · {def.passiveName}:</strong> {def.passiveDesc}
+                    </p>
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <button
@@ -471,7 +476,7 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                     <img
                       src={cardArtUrl}
                       alt={card.name}
-                      className={`w-10 h-10 pixelated ${isUnlocked ? '' : 'grayscale opacity-45'}`}
+                      className={`w-12 h-12 object-contain ${isUnlocked ? '' : 'grayscale opacity-45'}`}
                     />
                   )}
                 </div>
@@ -633,7 +638,7 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                   </div>
                 </div>
 
-                {/* Skill & Faction Bonus Info */}
+                {/* Skill, Passive Talent & Faction Bonus Info */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 space-y-1">
                     <div className="text-xs font-display font-bold text-amber-300 flex items-center gap-1.5">
@@ -645,7 +650,17 @@ export function CollectionCodexPanel({ progress, onGoToGacha }: CollectionCodexP
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 space-y-1">
+                  <div className="p-3.5 rounded-xl bg-slate-900/80 border border-sky-500/40 space-y-1">
+                    <div className="text-xs font-display font-bold text-sky-300 flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-sky-400" />
+                      Nội Tại: {inspectedAnimal.passiveName}
+                    </div>
+                    <p className="text-xs text-slate-200 leading-relaxed">
+                      {inspectedAnimal.passiveDesc}
+                    </p>
+                  </div>
+
+                  <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-900/80 border border-slate-700 space-y-1">
                     <div
                       className="text-xs font-display font-bold"
                       style={{ color: faction.accentColor }}

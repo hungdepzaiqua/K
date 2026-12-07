@@ -12,14 +12,14 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
     {
       icon: Sparkles,
       color: 'text-amber-400',
-      title: '1. Quay Gacha, Sự Kiện Chiikawa & Bánh Thú Cưng',
-      desc: 'Khởi đầu với 100–150 Vàng và 2 Vé Sự Kiện. Bạn có thể quay Gacha Thú Thường, Gacha Thẻ Bài, hoặc săn thú giới hạn siêu hiếm ở Sự Kiện Chiikawa (0,3%) và Thần Long (0,01%). Đồ Dỏm quay trượt có thể nướng thành Bánh Thú Cưng tăng +3% HP & ATK mỗi cấp!',
+      title: '1. Quay Gacha, Sự Kiện Chiikawa, Bánh & Ruby Nhiệm Vụ',
+      desc: 'Khởi đầu với 100–150 Vàng và 2 Vé Sự Kiện. Quay Gacha Thú, Gacha Thẻ Bài hoặc săn Sự Kiện Chiikawa (0,3%) & Thần Long (0,01%). Làm Nhiệm Vụ để kiếm Ruby độc quyền và đổi quà tại Tiệm Ruby trong Cửa Hàng!',
     },
     {
       icon: Swords,
       color: 'text-emerald-400',
-      title: '2. Tuyệt Chiêu [1–5] & Phép Bổ Trợ Chỉ Huy [Q / E]',
-      desc: 'Thú cưng tự động di chuyển & tấn công. Nhấn 1–5 để tung Tuyệt Chiêu riêng mỗi thú, và nhấn [Q] Cổ Vũ (hồi máu + tăng công) hoặc [E] Sao Băng Chi Viện (dội mưa sao băng toàn màn hình) khi nguy cấp!',
+      title: '2. 22 Tuyệt Chiêu & Nội Tại Riêng · Tự Chiêu [A] · Combo Chain',
+      desc: 'Mỗi thú cưng trong 22 loài đều sở hữu Tuyệt Chiêu [1–5] và Nội Tại riêng biệt. Bật [A] Tự Động Chiêu để tự ghép Liên Hoàn Kỹ Năng (tối đa +70% Sát Thương & rớt Vàng thưởng), kèm [Q] Cổ Vũ và [E] Sao Băng Chi Viện!',
     },
     {
       icon: Layers,
@@ -51,7 +51,7 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
       <div className="pixel-panel w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b-2 border-slate-700 bg-slate-900/90">
           <h2 id="guide-title" className="font-display text-xl font-bold text-amber-300">
-            Hướng Dẫn Gameplay 2D Pixel
+            Hướng Dẫn Gameplay 128-Bit
           </h2>
           <button
             type="button"

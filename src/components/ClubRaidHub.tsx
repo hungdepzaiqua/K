@@ -19,7 +19,7 @@ import {
   RAID_BOSSES,
 } from '../game/clubTypes';
 import { PlayerProgress, computeAnimalStats, computeSquadPower } from '../game/rules';
-import { getPixelSpriteCanvas } from '../game/pixelSprites';
+import { getHdSpriteCanvas } from '../game/pixelSprites';
 import { audioEngine } from '../game/audioEngine';
 import { PixelSpriteImg } from './PixelSpriteImg';
 
@@ -449,6 +449,7 @@ export function ClubRaidHub({
 
       sendWs({
         type: 'raid:cast_skill',
+        animalId: def.id,
         skillName: def.skillName,
         role: def.role,
       });
@@ -506,7 +507,8 @@ export function ClubRaidHub({
       const t = (now - startMs) / 1000;
       const w = canvas.width;
       const h = canvas.height;
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       const bossDef = RAID_BOSSES.find((b) => b.tier === cur.bossTier) ?? RAID_BOSSES[0];
       const baseBossX = Math.round(w * 0.76);
@@ -621,14 +623,20 @@ export function ClubRaidHub({
         ctx.stroke();
       }
 
-      const bossSprite = getPixelSpriteCanvas(bossDef.spriteId, Math.floor(t * 3) % 2, 7, false);
-      ctx.fillStyle = 'rgba(0,0,0,0.4)';
-      ctx.fillRect(bossX - 58, bossY + 52, 116, 14);
+      const bossSprite = getHdSpriteCanvas(bossDef.spriteId, Math.floor(t * 3) % 2, false);
+      const bsg = ctx.createRadialGradient(bossX, bossY + 56, 6, bossX, bossY + 56, 64);
+      bsg.addColorStop(0, 'rgba(2,6,23,0.6)');
+      bsg.addColorStop(1, 'rgba(2,6,23,0)');
+      ctx.fillStyle = bsg;
+      ctx.beginPath();
+      ctx.ellipse(bossX, bossY + 56, 64, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
       if (bossSprite) {
+        const bSz = 118;
         ctx.save();
         ctx.translate(bossX, bossY);
         ctx.scale(-1, 1);
-        ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
+        ctx.drawImage(bossSprite, -bSz / 2, -bSz / 2, bSz, bSz);
         ctx.restore();
       }
 
@@ -694,11 +702,17 @@ export function ClubRaidHub({
             ctx.stroke();
             ctx.globalAlpha = m.online === false ? 0.72 : 1;
           }
-          const spr = getPixelSpriteCanvas(aid, isAlive ? frame : 0, 3, false);
+          const spr = getHdSpriteCanvas(aid, isAlive ? frame : 0, false);
           if (spr) {
-            ctx.fillStyle = 'rgba(0,0,0,0.3)';
-            ctx.fillRect(ax - 16, ay + 18, 32, 6);
-            ctx.drawImage(spr, ax - spr.width / 2, ay - spr.height / 2);
+            const pSz = 52;
+            const psg = ctx.createRadialGradient(ax, ay + 19, 2, ax, ay + 19, 18);
+            psg.addColorStop(0, 'rgba(2,6,23,0.55)');
+            psg.addColorStop(1, 'rgba(2,6,23,0)');
+            ctx.fillStyle = psg;
+            ctx.beginPath();
+            ctx.ellipse(ax, ay + 19, 18, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(spr, ax - pSz / 2, ay - pSz / 2, pSz, pSz);
           }
         });
         ctx.restore();
@@ -1184,7 +1198,7 @@ export function ClubRaidHub({
                   ref={canvasRef}
                   width={900}
                   height={380}
-                  className="w-full h-72 md:h-88 block pixelated"
+                  className="w-full h-72 md:h-88 block"
                 />
 
                 {/* Raid Result Overlay */}
@@ -1234,6 +1248,7 @@ export function ClubRaidHub({
                         type="button"
                         disabled={!ready}
                         onClick={() => handleCastRaidSkill(idx)}
+                        title={`${def.skillName}: ${def.skillDesc} | Nội tại: ${def.passiveName} — ${def.passiveDesc}`}
                         className={`pixel-btn flex items-center gap-2 px-3 py-2 rounded-xl border-2 text-left cursor-pointer ${
                           ready
                             ? 'bg-slate-800 border-amber-400 text-white'
@@ -1244,6 +1259,9 @@ export function ClubRaidHub({
                         <div>
                           <div className="text-xs font-display font-bold">
                             [{idx + 1}] {def.skillName}
+                          </div>
+                          <div className="text-[10px] text-sky-300/90 truncate max-w-36">
+                            {def.passiveName}
                           </div>
                           <div className="text-[11px] font-mono-num text-amber-300">
                             {ready ? 'Sẵn sàng' : `Hồi ${cd}s`}

@@ -202,8 +202,9 @@ export function AuthModal({
 
               <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-300 font-mono-num">
                 <span>Vàng: {progress.gold}</span>
+                <span className="text-rose-300">Ruby: {progress.ruby ?? 0}</span>
                 <span>Thú: {Object.keys(progress.owned).length}</span>
-                <span>Màn mở: {progress.highestUnlockedStage}</span>
+                <span>Màn: {progress.highestUnlockedStage}</span>
               </div>
             </div>
 

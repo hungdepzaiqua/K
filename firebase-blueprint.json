@@ -55,6 +55,9 @@
         "gold": {
           "type": "number"
         },
+        "ruby": {
+          "type": "integer"
+        },
         "startingLuckyGold": {
           "type": "number"
         },
@@ -117,6 +120,15 @@
         "petBiscuitLevel": {
           "type": "integer"
         },
+        "rankPoints": {
+          "type": "integer"
+        },
+        "pvpWins": {
+          "type": "integer"
+        },
+        "pvpLosses": {
+          "type": "integer"
+        },
         "schemaVersion": {
           "type": "integer"
         },
@@ -133,6 +145,7 @@
         "ownerId",
         "playerName",
         "gold",
+        "ruby",
         "startingLuckyGold",
         "pityCounter",
         "highestUnlockedStage",

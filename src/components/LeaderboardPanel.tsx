@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Award, Crown, Flame, RefreshCw, Swords, Trophy } from 'lucide-react';
+import { Award, Crown, Flame, RefreshCw, ShieldAlert, Swords, Trophy } from 'lucide-react';
 import { LeaderboardEntry } from '../game/clubTypes';
 import { PixelSpriteImg } from './PixelSpriteImg';
 
 interface LeaderboardPanelProps {
   currentPlayerId: string;
+  isAdmin?: boolean;
 }
 
 type SortCategory = 'endless' | 'power' | 'boss';
 
-export function LeaderboardPanel({ currentPlayerId }: LeaderboardPanelProps) {
+export function LeaderboardPanel({ currentPlayerId, isAdmin }: LeaderboardPanelProps) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<SortCategory>('endless');
@@ -45,6 +46,21 @@ export function LeaderboardPanel({ currentPlayerId }: LeaderboardPanelProps) {
 
   return (
     <section className="space-y-5">
+      {isAdmin && (
+        <div
+          data-testid="admin-leaderboard-banner"
+          className="p-3.5 rounded-xl bg-rose-950/70 border-2 border-rose-500/70 text-xs text-rose-200 flex items-center gap-3 shadow-sm"
+        >
+          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+          <div className="leading-relaxed">
+            <span className="font-bold text-white uppercase tracking-wider text-[11px] block">
+              🛡️ Chế độ Admin Sandbox đang kích hoạt:
+            </span>
+            Bạn đang ở chế độ thử nghiệm an toàn. Dữ liệu chỉ số của bạn <strong>đã bị ngắt kết nối và tự động xóa</strong> khỏi Bảng Xếp Hạng này. Các Chỉ Huy khác hoàn toàn cạnh tranh công bằng.
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-amber-300">
