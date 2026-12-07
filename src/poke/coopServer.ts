@@ -10,7 +10,16 @@ import type {
   OwnedPokemon,
   PvpDuelState,
 } from './types.ts';
-import { PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from './worldMap.ts';
+import {
+  PLAYER_SPAWN_X,
+  PLAYER_SPAWN_Y,
+  buildRareSpawnAlert,
+  createInitialWildSpawns,
+  generateRandomWildSpawn,
+  generateTreasureChest,
+  isRareBroadcastCandidate,
+  pruneExpiredWildSpawns,
+} from './worldMap.ts';
 
 interface InternalCoopRoom {
   state: CoopRoomState;
@@ -183,6 +192,64 @@ export function attachPokeWebSockets(server: http.Server) {
     }
   };
 
+  let worldSeq = 100;
+  const worldSpawnerTimer = setInterval(() => {
+    const now = Date.now();
+    for (const room of coopRooms.values()) {
+      if (room.sockets.size === 0 || room.state.status !== 'explore') continue;
+      const prevWild = room.state.wildSpawns ?? [];
+      const prunedWild = pruneExpiredWildSpawns(prevWild, now);
+      let changed = prunedWild.length !== prevWild.length;
+
+      const prevChests = room.state.chests ?? [];
+      const prunedChests = prevChests.filter((c) => c.expiresAt > now);
+      if (prunedChests.length !== prevChests.length) changed = true;
+
+      const activeAlertSet = new Set(prunedWild.map((w) => w.uid));
+      const prevAlerts = room.state.rareAlerts ?? [];
+      const prunedAlerts = prevAlerts.filter((a) => a.expiresAt > now && activeAlertSet.has(a.spawnUid));
+      if (prunedAlerts.length !== prevAlerts.length) changed = true;
+
+      const nextWild = [...prunedWild];
+      const nextAlerts = [...prunedAlerts];
+      if (nextWild.length < 18) {
+        const rareCount = nextWild.filter((w) => isRareBroadcastCandidate(w)).length;
+        const spawn = generateRandomWildSpawn(now, ++worldSeq, {
+          forceRare: rareCount < 2 && Math.random() < 0.35,
+        });
+        nextWild.push(spawn);
+        changed = true;
+        if (isRareBroadcastCandidate(spawn)) {
+          const alert = buildRareSpawnAlert(spawn, now);
+          nextAlerts.push(alert);
+          if (nextAlerts.length > 5) nextAlerts.splice(0, nextAlerts.length - 5);
+          room.state.chat.push({
+            id: nextMsgId('rare'),
+            sender: 'Cảnh Báo Hiếm',
+            text: `${alert.speciesName} xuất hiện tại ${alert.zoneName} (${alert.directionHint})!`,
+            isSystem: true,
+            ts: now,
+          });
+          if (room.state.chat.length > 24) room.state.chat.splice(0, room.state.chat.length - 24);
+        }
+      }
+
+      const nextChests = [...prunedChests];
+      if (nextChests.length < 4 && Math.random() < 0.5) {
+        nextChests.push(generateTreasureChest(now, ++worldSeq));
+        changed = true;
+      }
+
+      if (changed) {
+        room.state.wildSpawns = nextWild;
+        room.state.chests = nextChests;
+        room.state.rareAlerts = nextAlerts;
+        broadcastCoop(room);
+      }
+    }
+  }, 6500);
+  worldSpawnerTimer.unref?.();
+
   // --- CO-OP 1-4 PLAYERS OPEN WORLD & BATTLE ---
   coopWss.on('connection', (ws) => {
     let joinedCode: string | null = null;
@@ -241,6 +308,12 @@ export function attachPokeWebSockets(server: http.Server) {
 
         let room = coopRooms.get(code);
         if (!room) {
+          const now = Date.now();
+          const initialSpawns = createInitialWildSpawns(now);
+          const initialAlerts = initialSpawns
+            .filter((s) => isRareBroadcastCandidate(s))
+            .map((s) => buildRareSpawnAlert(s, now))
+            .slice(0, 4);
           room = {
             state: {
               code,
@@ -248,13 +321,19 @@ export function attachPokeWebSockets(server: http.Server) {
               status: 'explore',
               members: [],
               battle: null,
+              wildSpawns: initialSpawns,
+              chests: [generateTreasureChest(now, ++worldSeq), generateTreasureChest(now, ++worldSeq)],
+              rareAlerts: initialAlerts,
               chat: [
                 {
                   id: nextMsgId('sys'),
-                  sender: 'Phòng Co-op',
-                  text: `Phòng ${code} đã mở! Tối đa 4 người cùng khám phá & đánh Boss.`,
+                  sender: code === 'GLOBAL' ? 'Thế Giới Chung' : 'Phòng Co-op',
+                  text:
+                    code === 'GLOBAL'
+                      ? 'Chào mừng đến Bản Đồ Thế Giới Mở Chung! Săn Pokémon hiếm & kho báu cùng mọi người.'
+                      : `Phòng ${code} đã mở! Tối đa 4 người cùng khám phá & đánh Boss.`,
                   isSystem: true,
-                  ts: Date.now(),
+                  ts: now,
                 },
               ],
             },
@@ -264,8 +343,9 @@ export function attachPokeWebSockets(server: http.Server) {
         }
 
         const existingIdx = room.state.members.findIndex((m) => m.playerId === playerId);
-        if (existingIdx < 0 && room.state.members.length >= 4) {
-          ws.send(JSON.stringify({ type: 'coop:error', error: 'Phòng Co-op đã đủ 4 người!' }));
+        const maxPlayers = code === 'GLOBAL' ? 24 : 4;
+        if (existingIdx < 0 && room.state.members.length >= maxPlayers) {
+          ws.send(JSON.stringify({ type: 'coop:error', error: `Phòng đã đủ ${maxPlayers} người!` }));
           return;
         }
 
@@ -275,7 +355,7 @@ export function attachPokeWebSockets(server: http.Server) {
           name,
           avatarSpecies,
           isHost,
-          x: PLAYER_SPAWN_X + (room.state.members.length - 1) * 28,
+          x: PLAYER_SPAWN_X + ((room.state.members.length % 5) - 2) * 28,
           y: PLAYER_SPAWN_Y,
           dir: 'down',
           ready: true,
@@ -288,8 +368,8 @@ export function attachPokeWebSockets(server: http.Server) {
           room.state.members.push(member);
           room.state.chat.push({
             id: nextMsgId('sys'),
-            sender: 'Phòng Co-op',
-            text: `${name} đã tham gia phòng (${room.state.members.length}/4 người)!`,
+            sender: code === 'GLOBAL' ? 'Thế Giới' : 'Phòng Co-op',
+            text: `${name} đã bước vào bản đồ (${room.state.members.length} người)!`,
             isSystem: true,
             ts: Date.now(),
           });
@@ -326,6 +406,39 @@ export function attachPokeWebSockets(server: http.Server) {
         me.squad = (msg.squad as OwnedPokemon[]).slice(0, 4);
         if (typeof msg.avatarSpecies === 'string') me.avatarSpecies = msg.avatarSpecies;
         broadcastCoop(room);
+        return;
+      }
+
+      if (type === 'coop:emote') {
+        const text = String(msg.text ?? '').trim().slice(0, 8);
+        if (text) {
+          me.emote = { text, ts: Date.now() };
+          broadcastCoop(room);
+        }
+        return;
+      }
+
+      if (type === 'coop:claim_spawn') {
+        const spawnUid = String(msg.spawnUid ?? '');
+        if (spawnUid && room.state.wildSpawns) {
+          room.state.wildSpawns = room.state.wildSpawns.filter((s) => s.uid !== spawnUid);
+          if (room.state.rareAlerts) {
+            room.state.rareAlerts = room.state.rareAlerts.filter((a) => a.spawnUid !== spawnUid);
+          }
+          broadcastCoop(room);
+        }
+        return;
+      }
+
+      if (type === 'coop:claim_chest') {
+        const chestUid = String(msg.chestUid ?? '');
+        if (chestUid && room.state.chests) {
+          const exists = room.state.chests.some((c) => c.uid === chestUid);
+          if (exists) {
+            room.state.chests = room.state.chests.filter((c) => c.uid !== chestUid);
+            broadcastCoop(room);
+          }
+        }
         return;
       }
 

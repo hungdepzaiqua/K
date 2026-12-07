@@ -1200,75 +1200,185 @@ export const MAP_BUILDINGS: MapBuilding[] = [
     id: 'nurse_house',
     name: 'Nhà Y Tá Joy',
     subtitle: 'Chữa lành Pokémon 100%',
-    tx: 19,
-    ty: 14,
+    tx: 35,
+    ty: 26,
     tw: 4,
     th: 3,
-    doorTx: 21,
-    doorTy: 17,
+    doorTx: 37,
+    doorTy: 29,
     accent: '#fb7185',
   },
   {
     id: 'shop',
     name: 'Cửa Hàng Trainer',
     subtitle: 'Thuốc · Đá Hồi Sinh · Bóng',
-    tx: 26,
-    ty: 14,
+    tx: 42,
+    ty: 26,
     tw: 4,
     th: 3,
-    doorTx: 28,
-    doorTy: 17,
+    doorTx: 44,
+    doorTy: 29,
     accent: '#38bdf8',
   },
   {
     id: 'gacha_shrine',
     name: 'Đền Gacha & Nhiệm Vụ',
     subtitle: 'Dùng Vé Triệu Hồi',
-    tx: 19,
-    ty: 20,
+    tx: 35,
+    ty: 32,
     tw: 4,
     th: 3,
-    doorTx: 21,
-    doorTy: 23,
+    doorTx: 37,
+    doorTy: 35,
     accent: '#fbbf24',
   },
   {
     id: 'arena',
     name: 'Đấu Trường Solo & Co-op',
     subtitle: 'PvP Bạn Bè · Co-op 1-4',
-    tx: 26,
-    ty: 20,
+    tx: 42,
+    ty: 32,
     tw: 4,
     th: 3,
-    doorTx: 28,
-    doorTy: 23,
+    doorTx: 44,
+    doorTy: 35,
     accent: '#c084fc',
   },
   {
     id: 'stage_gate',
     name: 'Cổng Ải Phiêu Lưu',
     subtitle: '5 Ải Chiến Đấu',
-    tx: 13,
-    ty: 17,
+    tx: 29,
+    ty: 29,
     tw: 3,
     th: 3,
-    doorTx: 14,
-    doorTy: 20,
+    doorTx: 30,
+    doorTy: 32,
     accent: '#4ade80',
   },
   {
     id: 'boss_lair',
     name: 'Hang Boss Farm Tiền',
     subtitle: 'Săn Boss Rơi Vàng',
-    tx: 32,
-    ty: 17,
+    tx: 48,
+    ty: 29,
     tw: 3,
     th: 3,
-    doorTx: 33,
-    doorTy: 20,
+    doorTx: 49,
+    doorTy: 32,
     accent: '#f97316',
   },
 ];
+
+export const WORLD_ZONES: Record<
+  'town' | 'meadow' | 'forest' | 'lake' | 'volcano' | 'steel_valley' | 'peak',
+  {
+    id: 'town' | 'meadow' | 'forest' | 'lake' | 'volcano' | 'steel_valley' | 'peak';
+    name: string;
+    subtitle: string;
+    accent: string;
+    minLevel: number;
+    maxLevel: number;
+  }
+> = {
+  town: {
+    id: 'town',
+    name: 'Thị Trấn Khởi Nguyên',
+    subtitle: 'Khu An Toàn · Nhà Y Tá · Shop & Đấu Trường',
+    accent: '#fde047',
+    minLevel: 1,
+    maxLevel: 3,
+  },
+  meadow: {
+    id: 'meadow',
+    name: 'Đồng Cỏ Ánh Dương',
+    subtitle: 'Khu Vực Tây Bắc · Pikachu, Eevee & Bulbasaur',
+    accent: '#4ade80',
+    minLevel: 2,
+    maxLevel: 6,
+  },
+  lake: {
+    id: 'lake',
+    name: 'Hồ Thủy Tinh',
+    subtitle: 'Khu Vực Tây Nam · Pokémon Hệ Nước & Gyarados',
+    accent: '#38bdf8',
+    minLevel: 4,
+    maxLevel: 10,
+  },
+  forest: {
+    id: 'forest',
+    name: 'Khu Rừng Ma Mị',
+    subtitle: 'Khu Vực Phía Nam · Gengar, Gardevoir & Lucario',
+    accent: '#c084fc',
+    minLevel: 7,
+    maxLevel: 12,
+  },
+  volcano: {
+    id: 'volcano',
+    name: 'Núi Lửa Rực Cháy',
+    subtitle: 'Khu Vực Đông Bắc · Charmander, Flareon & Charizard',
+    accent: '#fb923c',
+    minLevel: 6,
+    maxLevel: 14,
+  },
+  steel_valley: {
+    id: 'steel_valley',
+    name: 'Thung Lũng Thép Cổ',
+    subtitle: 'Khu Vực Phía Đông · Lucario, Jolteon & Snorlax',
+    accent: '#94a3b8',
+    minLevel: 9,
+    maxLevel: 14,
+  },
+  peak: {
+    id: 'peak',
+    name: 'Đỉnh Thiên Long',
+    subtitle: 'Khu Vực Đông Nam · Dragonite, Rayquaza & Mewtwo',
+    accent: '#a78bfa',
+    minLevel: 13,
+    maxLevel: 20,
+  },
+};
+
+export interface PetEffectStyle {
+  auraColor: string;
+  sparkColor: string;
+  particleKind: 'bolt' | 'ember' | 'bubble' | 'leaf' | 'shadow' | 'star' | 'dragon' | 'steel' | 'ring';
+  label: string;
+}
+
+export const PET_EFFECT_STYLES: Record<string, PetEffectStyle> = {
+  pikachu: { auraColor: 'rgba(250, 204, 21, 0.35)', sparkColor: '#fef08a', particleKind: 'bolt', label: 'Tia Chớp Tĩnh Điện' },
+  raichu: { auraColor: 'rgba(245, 158, 11, 0.42)', sparkColor: '#fde047', particleKind: 'bolt', label: 'Từ Trường Sấm Sét' },
+  jolteon: { auraColor: 'rgba(250, 204, 21, 0.38)', sparkColor: '#fef9c3', particleKind: 'bolt', label: 'Gai Điện Tốc Độ' },
+  charmander: { auraColor: 'rgba(249, 115, 22, 0.35)', sparkColor: '#fdba74', particleKind: 'ember', label: 'Đốm Lửa Đuôi Hồng' },
+  charizard: { auraColor: 'rgba(239, 68, 68, 0.44)', sparkColor: '#fb923c', particleKind: 'ember', label: 'Hào Quang Rồng Lửa' },
+  flareon: { auraColor: 'rgba(249, 115, 22, 0.38)', sparkColor: '#fed7aa', particleKind: 'ember', label: 'Bụi Nhiệt Rực' },
+  squirtle: { auraColor: 'rgba(56, 189, 248, 0.34)', sparkColor: '#bae6fd', particleKind: 'bubble', label: 'Bong Bóng Thủy Lực' },
+  blastoise: { auraColor: 'rgba(14, 165, 233, 0.42)', sparkColor: '#7dd3fc', particleKind: 'bubble', label: 'Sóng Áp Suất Cao' },
+  vaporeon: { auraColor: 'rgba(56, 189, 248, 0.38)', sparkColor: '#e0f2fe', particleKind: 'bubble', label: 'Sương Mù Nước Biếc' },
+  gyarados: { auraColor: 'rgba(37, 99, 235, 0.44)', sparkColor: '#93c5fd', particleKind: 'bubble', label: 'Xoáy Cuồng Phong Thủy' },
+  bulbasaur: { auraColor: 'rgba(74, 222, 128, 0.34)', sparkColor: '#bbf7d0', particleKind: 'leaf', label: 'Lá Bay Hương Rừng' },
+  venusaur: { auraColor: 'rgba(34, 197, 94, 0.42)', sparkColor: '#86efac', particleKind: 'leaf', label: 'Bào Tử Sinh Lực' },
+  gengar: { auraColor: 'rgba(168, 85, 247, 0.42)', sparkColor: '#d8b4fe', particleKind: 'shadow', label: 'Sương Ma Quỷ Ảnh' },
+  gardevoir: { auraColor: 'rgba(244, 114, 182, 0.4)', sparkColor: '#fbcfe8', particleKind: 'star', label: 'Tinh Tú Tâm Linh' },
+  mewtwo: { auraColor: 'rgba(217, 70, 239, 0.48)', sparkColor: '#f5d0fe', particleKind: 'star', label: 'Niệm Lực Tối Thượng' },
+  dragonite: { auraColor: 'rgba(139, 92, 246, 0.42)', sparkColor: '#ddd6fe', particleKind: 'dragon', label: 'Long Khí Hộ Thể' },
+  rayquaza: { auraColor: 'rgba(16, 185, 129, 0.48)', sparkColor: '#a7f3d0', particleKind: 'dragon', label: 'Thiên Long Cuồng Phong' },
+  lucario: { auraColor: 'rgba(96, 165, 250, 0.4)', sparkColor: '#cbd5e1', particleKind: 'steel', label: 'Ba Động Khí Công' },
+  eevee: { auraColor: 'rgba(251, 191, 36, 0.32)', sparkColor: '#fef3c7', particleKind: 'ring', label: 'Ánh Sao Tiến Hóa' },
+  snorlax: { auraColor: 'rgba(148, 163, 184, 0.34)', sparkColor: '#e2e8f0', particleKind: 'ring', label: 'Vòng Sóng Trọng Lực' },
+};
+
+export function getPetEffectStyle(speciesId: string): PetEffectStyle {
+  return (
+    PET_EFFECT_STYLES[speciesId] ?? {
+      auraColor: 'rgba(250, 204, 21, 0.3)',
+      sparkColor: '#fde047',
+      particleKind: 'star',
+      label: 'Hào Quang Tự Nhiên',
+    }
+  );
+}
 
 export function getSpecies(speciesId: string): PokemonSpecies {
   return POKEMON_SPECIES.find((s) => s.id === speciesId) ?? POKEMON_SPECIES[0];

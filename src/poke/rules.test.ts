@@ -12,8 +12,18 @@ import {
   healPartyAtNurseJoy,
   performGachaSummon,
   useBagItemInBattle,
-} from './rules';
-import { isWorldPointWalkable, PLAYER_SPAWN_X, PLAYER_SPAWN_Y } from './worldMap';
+} from './rules.ts';
+import {
+  PLAYER_SPAWN_X,
+  PLAYER_SPAWN_Y,
+  TILE_SIZE,
+  buildRareSpawnAlert,
+  generateRandomWildSpawn,
+  getZoneAtPoint,
+  isRareBroadcastCandidate,
+  isWorldPointWalkable,
+  pruneExpiredWildSpawns,
+} from './worldMap.ts';
 
 test('co-op 1-4 player slot allocation matches exact specification', () => {
   // 1 player: host gets 4
@@ -85,16 +95,13 @@ test('battle potion heals living Pokemon and revive stone revives fainted Pokemo
   const charmander = { ...createOwnedPokemon('charmander', 5), hp: 0 };
   const party = [pikachu, charmander];
 
-  // Potion cannot heal fainted Charmander
   const failHeal = useBagItemInBattle(party, 1, 'potion');
   assert.equal(failHeal.ok, false);
 
-  // Potion heals injured Pikachu
   const okHeal = useBagItemInBattle(party, 0, 'potion');
   assert.equal(okHeal.ok, true);
   assert.ok(okHeal.nextParty[0].hp > 30);
 
-  // Revive stone revives fainted Charmander
   const okRevive = useBagItemInBattle(party, 1, 'revive_stone');
   assert.equal(okRevive.ok, true);
   assert.ok(okRevive.nextParty[1].hp > 0);
@@ -140,6 +147,38 @@ test('evolution upgrades Pikachu to Raichu when level and gold requirements are 
   assert.equal(evo.nextSave.collection[0].speciesId, 'raichu');
 });
 
-test('open-world player spawn starts on clear walkable ground', () => {
+test('open-world player spawn starts on clear walkable ground and named zones resolve accurately', () => {
   assert.equal(isWorldPointWalkable(PLAYER_SPAWN_X, PLAYER_SPAWN_Y), true);
+  assert.equal(getZoneAtPoint(PLAYER_SPAWN_X, PLAYER_SPAWN_Y).id, 'town');
+  assert.equal(getZoneAtPoint(10 * TILE_SIZE, 10 * TILE_SIZE).id, 'meadow');
+  assert.equal(getZoneAtPoint(65 * TILE_SIZE, 10 * TILE_SIZE).id, 'volcano');
+  assert.equal(getZoneAtPoint(12 * TILE_SIZE, 45 * TILE_SIZE).id, 'lake');
+  assert.equal(getZoneAtPoint(40 * TILE_SIZE, 48 * TILE_SIZE).id, 'forest');
+  assert.equal(getZoneAtPoint(65 * TILE_SIZE, 35 * TILE_SIZE).id, 'steel_valley');
+  assert.equal(getZoneAtPoint(68 * TILE_SIZE, 50 * TILE_SIZE).id, 'peak');
+});
+
+test('random wild spawns expire automatically if left untouched and rare spawns generate zone alerts', () => {
+  const t0 = 1_000_000;
+  const normalSpawn = generateRandomWildSpawn(t0, 1, { preferredBiome: 'meadow' });
+  const rareSpawn = generateRandomWildSpawn(t0, 2, { preferredBiome: 'peak', forceRare: true });
+
+  assert.ok((normalSpawn.expiresAt ?? 0) > t0);
+  assert.equal(isRareBroadcastCandidate(rareSpawn), true);
+
+  const alert = buildRareSpawnAlert(rareSpawn, t0);
+  assert.equal(alert.zoneId, 'peak');
+  assert.ok(alert.zoneName.length > 0);
+  assert.ok(alert.directionHint.includes('m'));
+
+  // Before expiry, both remain; well after expiry, both are pruned
+  assert.equal(pruneExpiredWildSpawns([normalSpawn, rareSpawn], t0 + 10_000).length, 2);
+  assert.equal(pruneExpiredWildSpawns([normalSpawn, rareSpawn], t0 + 500_000).length, 0);
+});
+
+test('Shiny Ánh Kim Pokemon receive +15% stats boost', () => {
+  const normal = createOwnedPokemon('pikachu', 5, 0, 'n1', false);
+  const shiny = createOwnedPokemon('pikachu', 5, 0, 's1', true);
+  assert.ok(shiny.maxHp > normal.maxHp);
+  assert.ok(shiny.atk > normal.atk);
 });

@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { pokeAudio } from '../../poke/audio';
 import { ELEMENT_LABELS, QUESTS } from '../../poke/pokemonData';
-import type { PlayerSave, PokemonSpecies } from '../../poke/types';
+import type { NpcMood, PlayerSave, PokemonSpecies } from '../../poke/types';
+import { NpcDialogueBox } from './NpcDialogueBox';
 import { PokemonPixelImg } from './PokemonPixelImg';
 
 interface GachaQuestModalProps {
   save: PlayerSave;
   onSummon: (count: 1 | 10) => {
     ok: boolean;
-    pulls: { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean }[];
+    pulls: { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean; isShiny?: boolean }[];
     message: string;
   };
   onClaimQuest: (questId: string) => { ok: boolean; message: string };
@@ -23,16 +24,30 @@ export function GachaQuestModal({
 }: GachaQuestModalProps) {
   const [tab, setTab] = useState<'gacha' | 'quests'>('gacha');
   const [lastPulls, setLastPulls] = useState<
-    { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean }[]
+    { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean; isShiny?: boolean }[]
   >([]);
-  const [msg, setMsg] = useState('');
+  const [mood, setMood] = useState<NpcMood>('happy');
+  const [dialogue, setDialogue] = useState(
+    'Ta là Tiên Tri Linh Thú! Hãy dùng Vé Gacha kiếm từ Nhiệm Vụ để triệu hồi Pokémon Huyền Thoại & Ánh Kim!'
+  );
 
   const handlePull = (count: 1 | 10) => {
     const res = onSummon(count);
-    setMsg(res.message);
     if (res.ok) {
       pokeAudio.play('gacha');
       setLastPulls(res.pulls);
+      const hasJackpot = res.pulls.some(
+        (p) => p.isShiny || p.species.rarity === 'legendary' || p.species.rarity === 'epic'
+      );
+      setMood(hasJackpot ? 'excited' : 'proud');
+      setDialogue(
+        hasJackpot
+          ? `Tuyệt diệu! Ánh sáng rực rỡ báo hiệu bạn đã triệu hồi được Pokémon cực hiếm!`
+          : `${res.message} Hãy đưa các bạn mới vào đội hình chiến đấu nhé!`
+      );
+    } else {
+      setMood('worried');
+      setDialogue(res.message);
     }
   };
 
@@ -56,10 +71,24 @@ export function GachaQuestModal({
           </div>
         </div>
 
+        <div className="mt-3">
+          <NpcDialogueBox
+            character="oracle"
+            speakerName="Tiên Tri Aura"
+            speakerTitle="Đền Triệu Hồi"
+            mood={mood}
+            text={dialogue}
+            accentColor="#fbbf24"
+          />
+        </div>
+
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => setTab('gacha')}
+            onClick={() => {
+              setTab('gacha');
+              setMood('happy');
+            }}
             className={`min-h-[44px] rounded-xl border font-display text-sm font-bold ${
               tab === 'gacha'
                 ? 'border-amber-300 bg-amber-400 text-slate-950'
@@ -70,7 +99,11 @@ export function GachaQuestModal({
           </button>
           <button
             type="button"
-            onClick={() => setTab('quests')}
+            onClick={() => {
+              setTab('quests');
+              setMood('caring');
+              setDialogue('Hoàn thành nhiệm vụ để nhận Vé Gacha, Vàng và Poké Ball miễn phí nhé!');
+            }}
             className={`min-h-[44px] rounded-xl border font-display text-sm font-bold ${
               tab === 'quests'
                 ? 'border-emerald-300 bg-emerald-400 text-slate-950'
@@ -81,21 +114,12 @@ export function GachaQuestModal({
           </button>
         </div>
 
-        {msg && (
-          <div className="mt-2 rounded-lg border border-amber-400/40 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-200">
-            {msg}
-          </div>
-        )}
-
         <div className="mt-3 flex-1 overflow-y-auto">
           {tab === 'gacha' ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-amber-500/40 bg-gradient-to-br from-amber-950/50 to-slate-900 p-4 text-center">
                 <p className="text-xs font-semibold text-amber-300">
-                  Bảo Hiểm Huyền Thoại / Sử Thi: {save.pityCount}/10 Lượt
-                </p>
-                <p className="mt-1 text-xs text-slate-300">
-                  Dùng Vé Gacha kiếm từ Nhiệm Vụ hoặc săn Boss để triệu hồi Pokémon hiếm như Rayquaza, Mewtwo, Dragonite, Lucario!
+                  Bảo Hiểm Huyền Thoại / Sử Thi: {save.pityCount}/10 Lượt · Có cơ hội ra Ánh Kim (Shiny)!
                 </p>
                 <div className="mt-4 flex flex-wrap justify-center gap-3">
                   <button
@@ -128,10 +152,21 @@ export function GachaQuestModal({
                       return (
                         <div
                           key={`${item.species.id}-${idx}`}
-                          className="flex flex-col items-center rounded-xl border border-slate-700 bg-slate-900 p-2.5 text-center"
+                          className={`flex flex-col items-center rounded-xl border p-2.5 text-center ${
+                            item.isShiny ? 'border-amber-300 bg-amber-950/35' : 'border-slate-700 bg-slate-900'
+                          }`}
                         >
-                          <PokemonPixelImg speciesId={item.species.id} frame={1} size={52} alt={item.species.name} />
-                          <span className="mt-1 text-xs font-bold text-white">{item.species.name}</span>
+                          <PokemonPixelImg
+                            speciesId={item.species.id}
+                            frame={1}
+                            size={52}
+                            isShiny={Boolean(item.isShiny)}
+                            showAura
+                            alt={item.species.name}
+                          />
+                          <span className="mt-1 text-xs font-bold text-white">
+                            {item.isShiny ? '★ ' : ''}{item.species.name}
+                          </span>
                           <span className="text-[10px] font-semibold" style={{ color: el.color }}>
                             {item.species.rarity.toUpperCase()}
                           </span>
@@ -174,8 +209,13 @@ export function GachaQuestModal({
                       disabled={!ready}
                       onClick={() => {
                         const res = onClaimQuest(q.id);
-                        if (res.ok) pokeAudio.play('victory');
-                        setMsg(res.message);
+                        if (res.ok) {
+                          pokeAudio.play('victory');
+                          setMood('proud');
+                        } else {
+                          setMood('worried');
+                        }
+                        setDialogue(res.message);
                       }}
                       className={`poke-btn min-h-[42px] shrink-0 rounded-xl px-4 text-xs font-bold whitespace-nowrap ${
                         claimed

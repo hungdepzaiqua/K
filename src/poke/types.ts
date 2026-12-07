@@ -63,6 +63,7 @@ export interface OwnedPokemon {
   def: number;
   spd: number;
   awakening: number; // duplicate bonus stars 0..5
+  isShiny?: boolean;
 }
 
 export type ItemId =
@@ -122,7 +123,23 @@ export interface BossDef {
   description: string;
 }
 
-export type BiomeId = 'town' | 'meadow' | 'forest' | 'lake' | 'volcano' | 'peak';
+export type BiomeId =
+  | 'town'
+  | 'meadow'
+  | 'forest'
+  | 'lake'
+  | 'volcano'
+  | 'steel_valley'
+  | 'peak';
+
+export interface ZoneDef {
+  id: BiomeId;
+  name: string;
+  subtitle: string;
+  accent: string;
+  minLevel: number;
+  maxLevel: number;
+}
 
 export interface WildSpawn {
   uid: string;
@@ -133,9 +150,43 @@ export interface WildSpawn {
   homeX: number;
   homeY: number;
   biome: BiomeId;
+  zoneName?: string;
   isBoss?: boolean;
   bossId?: string;
+  isShiny?: boolean;
+  spawnedAt?: number;
+  expiresAt?: number;
 }
+
+export interface RareSpawnAlert {
+  id: string;
+  spawnUid: string;
+  speciesId: string;
+  speciesName: string;
+  rarity: Rarity;
+  isBoss?: boolean;
+  isShiny?: boolean;
+  zoneId: BiomeId;
+  zoneName: string;
+  x: number;
+  y: number;
+  directionHint: string;
+  expiresAt: number;
+  createdAt: number;
+}
+
+export interface TreasureChestSpawn {
+  uid: string;
+  x: number;
+  y: number;
+  biome: BiomeId;
+  zoneName: string;
+  kind: 'gold' | 'ticket' | 'supply';
+  expiresAt: number;
+}
+
+export type NpcCharacterId = 'nurse_joy' | 'shopkeeper' | 'oracle' | 'coach' | 'pet';
+export type NpcMood = 'happy' | 'caring' | 'excited' | 'worried' | 'battle' | 'proud';
 
 export interface MapBuilding {
   id: 'nurse_house' | 'shop' | 'gacha_shrine' | 'stage_gate' | 'arena' | 'boss_lair';
@@ -160,6 +211,7 @@ export interface CoopMemberSummary {
   dir: 'up' | 'down' | 'left' | 'right';
   ready: boolean;
   squad: OwnedPokemon[];
+  emote?: { text: string; ts: number };
 }
 
 export interface CoopBattleUnit {
@@ -203,6 +255,9 @@ export interface CoopRoomState {
   status: 'explore' | 'battle';
   members: CoopMemberSummary[];
   battle: CoopBattleState | null;
+  wildSpawns?: WildSpawn[];
+  chests?: TreasureChestSpawn[];
+  rareAlerts?: RareSpawnAlert[];
   chat: { id: string; sender: string; text: string; isSystem?: boolean; ts: number }[];
 }
 

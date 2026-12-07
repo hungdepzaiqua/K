@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { pokeAudio } from '../../poke/audio';
-import { ELEMENT_LABELS, POKEMON_SPECIES, getSpecies } from '../../poke/pokemonData';
+import { ELEMENT_LABELS, POKEMON_SPECIES, getPetEffectStyle, getSpecies } from '../../poke/pokemonData';
 import type { PlayerSave } from '../../poke/types';
 import { PokemonPixelImg } from './PokemonPixelImg';
 
@@ -85,6 +85,7 @@ export function PartyPokedexModal({
               {save.collection.map((poke) => {
                 const sp = getSpecies(poke.speciesId);
                 const elem = ELEMENT_LABELS[sp.type];
+                const fx = getPetEffectStyle(sp.id);
                 const inParty = save.partyUids.includes(poke.uid);
                 const levelCost = 70 + poke.level * 35;
                 const canEvo =
@@ -100,19 +101,28 @@ export function PartyPokedexModal({
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <PokemonPixelImg speciesId={sp.id} size={56} alt={sp.name} />
+                      <PokemonPixelImg
+                        speciesId={sp.id}
+                        size={56}
+                        isShiny={Boolean(poke.isShiny)}
+                        showAura
+                        alt={sp.name}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-display truncate text-base font-bold text-white">
-                            {sp.name} {poke.awakening > 0 ? `★${poke.awakening}` : ''}
+                            {poke.isShiny ? '★ ' : ''}{sp.name} {poke.awakening > 0 ? `★${poke.awakening}` : ''}
                           </span>
                           <span className="font-mono-num text-xs font-bold text-amber-300">Lv.{poke.level}</span>
                         </div>
-                        <div className="mt-0.5 flex items-center gap-2 text-xs">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                           <span style={{ color: elem.color }}>Hệ {elem.name}</span>
                           <span className="font-mono-num text-slate-300">
                             HP {poke.hp}/{poke.maxHp} · ATK {poke.atk}
                           </span>
+                        </div>
+                        <div className="mt-0.5 text-[10px] font-medium" style={{ color: fx.sparkColor }}>
+                          Hiệu ứng: {fx.label}
                         </div>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           <button
@@ -131,7 +141,7 @@ export function PartyPokedexModal({
                             disabled={save.gold < levelCost}
                             onClick={() => {
                               const r = onLevelUp(poke.uid, false);
-                              if (r.ok) pokeAudio.play('level_up' as never);
+                              if (r.ok) pokeAudio.play('level_up');
                               setMsg(r.message);
                             }}
                             className="min-h-[34px] rounded-lg border border-amber-400/70 bg-amber-950/60 px-2.5 text-xs font-bold text-amber-200 disabled:opacity-45"
@@ -143,6 +153,7 @@ export function PartyPokedexModal({
                             disabled={(save.bag.exp_candy ?? 0) <= 0}
                             onClick={() => {
                               const r = onLevelUp(poke.uid, true);
+                              if (r.ok) pokeAudio.play('level_up');
                               setMsg(r.message);
                             }}
                             className="min-h-[34px] rounded-lg border border-fuchsia-400/70 bg-fuchsia-950/60 px-2.5 text-xs font-bold text-fuchsia-200 disabled:opacity-45"
@@ -175,6 +186,7 @@ export function PartyPokedexModal({
               {POKEMON_SPECIES.map((sp) => {
                 const owned = ownedSpeciesSet.has(sp.id);
                 const el = ELEMENT_LABELS[sp.type];
+                const fx = getPetEffectStyle(sp.id);
                 return (
                   <div
                     key={sp.id}
@@ -182,7 +194,7 @@ export function PartyPokedexModal({
                       owned ? 'border-slate-600 bg-slate-900' : 'border-slate-800 bg-slate-950/70 opacity-75'
                     }`}
                   >
-                    <PokemonPixelImg speciesId={sp.id} size={52} alt={sp.name} />
+                    <PokemonPixelImg speciesId={sp.id} size={52} showAura={owned} alt={sp.name} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between">
                         <span className="font-display text-sm font-bold text-white">
@@ -193,6 +205,9 @@ export function PartyPokedexModal({
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-slate-300">{sp.lore}</p>
+                      <p className="mt-0.5 text-[10px] font-medium" style={{ color: fx.sparkColor }}>
+                        Hào quang: {fx.label}
+                      </p>
                       <div className="mt-1.5 flex flex-wrap gap-x-2 text-[11px] text-amber-300">
                         {sp.skills.map((sk) => (
                           <span key={sk.id}>• {sk.name}</span>

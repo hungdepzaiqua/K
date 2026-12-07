@@ -37,15 +37,17 @@ export function buildCoopRoster<T extends { playerId: string; name: string; isHo
 export function computePokemonStats(
   species: PokemonSpecies,
   level: number,
-  awakening = 0
+  awakening = 0,
+  isShiny = false
 ): { maxHp: number; atk: number; def: number; spd: number } {
   const lvlMult = 1 + (level - 1) * 0.14;
   const awakeMult = 1 + awakening * 0.1;
+  const shinyMult = isShiny ? 1.15 : 1.0;
   return {
-    maxHp: Math.round(species.baseHp * lvlMult * awakeMult),
-    atk: Math.round(species.baseAtk * lvlMult * awakeMult),
-    def: Math.round(species.baseDef * lvlMult * awakeMult),
-    spd: Math.round(species.baseSpd * (1 + (level - 1) * 0.05) * (1 + awakening * 0.04)),
+    maxHp: Math.round(species.baseHp * lvlMult * awakeMult * shinyMult),
+    atk: Math.round(species.baseAtk * lvlMult * awakeMult * shinyMult),
+    def: Math.round(species.baseDef * lvlMult * awakeMult * shinyMult),
+    spd: Math.round(species.baseSpd * (1 + (level - 1) * 0.05) * (1 + awakening * 0.04) * (isShiny ? 1.08 : 1)),
   };
 }
 
@@ -53,10 +55,11 @@ export function createOwnedPokemon(
   speciesId: string,
   level = 1,
   awakening = 0,
-  uid?: string
+  uid?: string,
+  isShiny = false
 ): OwnedPokemon {
   const species = getSpecies(speciesId);
-  const stats = computePokemonStats(species, level, awakening);
+  const stats = computePokemonStats(species, level, awakening, isShiny);
   return {
     uid: uid ?? `pk-${speciesId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     speciesId: species.id,
@@ -68,6 +71,7 @@ export function createOwnedPokemon(
     def: stats.def,
     spd: stats.spd,
     awakening,
+    isShiny,
   };
 }
 
@@ -301,7 +305,7 @@ export function levelUpPokemon(
   }
 
   const nextLevel = target.level + 1;
-  const stats = computePokemonStats(species, nextLevel, target.awakening);
+  const stats = computePokemonStats(species, nextLevel, target.awakening, Boolean(target.isShiny));
   const hpDiff = Math.max(0, stats.maxHp - target.maxHp);
   const nextGold = useCandy ? save.gold : save.gold - (70 + target.level * 35);
   const nextBag = useCandy
@@ -357,7 +361,7 @@ export function evolvePokemon(
     };
   }
   const nextSpecies = getSpecies(species.evolvesTo);
-  const stats = computePokemonStats(nextSpecies, target.level, target.awakening);
+  const stats = computePokemonStats(nextSpecies, target.level, target.awakening, Boolean(target.isShiny));
   return {
     ok: true,
     nextSave: {
@@ -388,7 +392,7 @@ export function performGachaSummon(
 ): {
   ok: boolean;
   nextSave: PlayerSave;
-  pulls: { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean }[];
+  pulls: { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean; isShiny?: boolean }[];
   message: string;
 } {
   if (save.tickets < count) {
@@ -403,7 +407,7 @@ export function performGachaSummon(
   let nextCollection = [...save.collection];
   let nextParty = [...save.partyUids];
   let pity = save.pityCount;
-  const pulls: { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean }[] = [];
+  const pulls: { species: PokemonSpecies; isNew: boolean; boostedAwakening: boolean; isShiny?: boolean }[] = [];
 
   const commons = POKEMON_SPECIES.filter((s) => s.rarity === 'common');
   const rares = POKEMON_SPECIES.filter((s) => s.rarity === 'rare');
@@ -424,29 +428,37 @@ export function performGachaSummon(
     }
 
     const picked = pool[Math.floor(rng() * pool.length)] ?? POKEMON_SPECIES[0];
+    const pulledShiny = rng() < 0.07;
     const existingIdx = nextCollection.findIndex((p) => p.speciesId === picked.id);
 
     if (existingIdx >= 0) {
       const existing = nextCollection[existingIdx];
       const nextAwake = Math.min(5, existing.awakening + 1);
-      const stats = computePokemonStats(picked, existing.level, nextAwake);
+      const nextShiny = Boolean(existing.isShiny || pulledShiny);
+      const stats = computePokemonStats(picked, existing.level, nextAwake, nextShiny);
       nextCollection[existingIdx] = {
         ...existing,
         awakening: nextAwake,
+        isShiny: nextShiny,
         maxHp: stats.maxHp,
         hp: stats.maxHp,
         atk: stats.atk,
         def: stats.def,
         spd: stats.spd,
       };
-      pulls.push({ species: picked, isNew: false, boostedAwakening: nextAwake > existing.awakening });
+      pulls.push({
+        species: picked,
+        isNew: false,
+        boostedAwakening: nextAwake > existing.awakening,
+        isShiny: pulledShiny,
+      });
     } else {
-      const created = createOwnedPokemon(picked.id, 3, 0);
+      const created = createOwnedPokemon(picked.id, 3, 0, undefined, pulledShiny);
       nextCollection.push(created);
       if (nextParty.length < 4) {
         nextParty.push(created.uid);
       }
-      pulls.push({ species: picked, isNew: true, boostedAwakening: false });
+      pulls.push({ species: picked, isNew: true, boostedAwakening: false, isShiny: pulledShiny });
     }
   }
 
@@ -517,7 +529,7 @@ export function grantBattleExpToParty(
       needed = level * 80;
     }
     const sp = getSpecies(p.speciesId);
-    const stats = computePokemonStats(sp, level, p.awakening);
+    const stats = computePokemonStats(sp, level, p.awakening, Boolean(p.isShiny));
     const hpDiff = Math.max(0, stats.maxHp - p.maxHp);
     return {
       ...p,

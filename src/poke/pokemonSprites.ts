@@ -1078,7 +1078,57 @@ export const POKE_SPRITES: Record<string, PixelSpriteSpec> = {
 const canvasCache = new Map<string, HTMLCanvasElement>();
 const dataUrlCache = new Map<string, string>();
 
-function renderMatrixToCanvas(spec: PixelSpriteSpec, frameIdx: number, scale = 4): HTMLCanvasElement {
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if (clean.length === 6) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${clamp(r).toString(16).padStart(2, '0')}${clamp(g).toString(16).padStart(2, '0')}${clamp(b).toString(16).padStart(2, '0')}`;
+}
+
+function adjustHex(hex: string, delta: number): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return hex;
+  return rgbToHex(rgb[0] + delta, rgb[1] + delta, rgb[2] + delta);
+}
+
+function toShinyColor(hex: string): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return hex;
+  const [r, g, b] = rgb;
+  // Keep very dark outlines and pure eye whites untouched
+  const lum = (r + g + b) / 3;
+  if (lum < 42 || lum > 240) return hex;
+  // Swap RGB channels slightly toward radiant golden/emerald-violet shiny palette
+  return rgbToHex(
+    Math.min(255, g * 0.45 + b * 0.35 + 115),
+    Math.min(255, r * 0.55 + g * 0.5 + 35),
+    Math.min(255, b * 0.4 + r * 0.45 + 25)
+  );
+}
+
+function renderMatrixToCanvas(
+  spec: PixelSpriteSpec,
+  frameIdx: number,
+  scale = 4,
+  isShiny = false
+): HTMLCanvasElement {
   const frame = spec.frames[frameIdx % spec.frames.length] ?? spec.frames[0];
   const h = frame.length;
   const w = frame[0]?.length ?? 16;
@@ -1088,37 +1138,82 @@ function renderMatrixToCanvas(spec: PixelSpriteSpec, frameIdx: number, scale = 4
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
   ctx.imageSmoothingEnabled = false;
+
+  const isFilled = (xx: number, yy: number) => {
+    if (yy < 0 || yy >= h || xx < 0 || xx >= w) return false;
+    const ch = frame[yy]?.[xx];
+    const c = ch ? spec.palette[ch] : undefined;
+    return Boolean(c && c !== 'transparent');
+  };
+
   for (let y = 0; y < h; y++) {
     const row = frame[y];
     for (let x = 0; x < w; x++) {
       const ch = row[x];
-      const color = spec.palette[ch];
-      if (!color || color === 'transparent') continue;
+      const rawColor = spec.palette[ch];
+      if (!rawColor || rawColor === 'transparent') continue;
+      const color = isShiny ? toShinyColor(rawColor) : rawColor;
+      const rgb = parseHexRgb(color);
+      const lum = rgb ? (rgb[0] + rgb[1] + rgb[2]) / 3 : 128;
+
+      const px = x * scale;
+      const py = y * scale;
       ctx.fillStyle = color;
-      ctx.fillRect(x * scale, y * scale, scale, scale);
+      ctx.fillRect(px, py, scale, scale);
+
+      // Add subtle pixel-art shading for non-outline pixels to make sprites pop
+      if (lum > 48 && lum < 245 && scale >= 4) {
+        const topExposed = !isFilled(x, y - 1);
+        const bottomExposed = !isFilled(x, y + 1);
+        if (topExposed) {
+          ctx.fillStyle = adjustHex(color, 26);
+          ctx.fillRect(px, py, scale, 1);
+        }
+        if (bottomExposed) {
+          ctx.fillStyle = adjustHex(color, -26);
+          ctx.fillRect(px, py + scale - 1, scale, 1);
+        }
+        // Subtle 1px top-left specular gleam on bright body colors
+        if ((x + y) % 3 === 0 && !topExposed) {
+          ctx.fillStyle = adjustHex(color, 16);
+          ctx.fillRect(px, py, 1, 1);
+        }
+      }
     }
   }
+
+  // Shiny Ánh Kim star glint on corner
+  if (isShiny) {
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(scale * 13, scale * 1, scale, 2);
+    ctx.fillRect(scale * 13 + 1, scale * 1 - 1, 2, scale);
+  }
+
   return canvas;
 }
 
-export function getPokeSpriteCanvas(id: string, frame = 0): HTMLCanvasElement | null {
+export function getPokeSpriteCanvas(
+  id: string,
+  frame = 0,
+  isShiny = false
+): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const spec = POKE_SPRITES[id] ?? POKE_SPRITES.pikachu;
-  const key = `${id}_${frame % 2}`;
+  const key = `${id}_${frame % 2}_${isShiny ? 's' : 'n'}`;
   let cached = canvasCache.get(key);
   if (!cached) {
-    cached = renderMatrixToCanvas(spec, frame, 4);
+    cached = renderMatrixToCanvas(spec, frame, 4, isShiny);
     canvasCache.set(key, cached);
   }
   return cached;
 }
 
-export function getPokeSpriteUrl(id: string, frame = 0): string {
+export function getPokeSpriteUrl(id: string, frame = 0, isShiny = false): string {
   if (typeof document === 'undefined') return '';
-  const key = `${id}_${frame % 2}`;
+  const key = `${id}_${frame % 2}_${isShiny ? 's' : 'n'}`;
   const existing = dataUrlCache.get(key);
   if (existing) return existing;
-  const canvas = getPokeSpriteCanvas(id, frame);
+  const canvas = getPokeSpriteCanvas(id, frame, isShiny);
   if (!canvas) return '';
   const url = canvas.toDataURL();
   dataUrlCache.set(key, url);

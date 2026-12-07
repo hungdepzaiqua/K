@@ -1710,7 +1710,16 @@ async function startServer() {
     ws.on('close', () => cleanupPlayer(false));
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distDir = path.resolve(__dirname, 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
+  const isDevCommand =
+    process.env.NODE_ENV === 'development' || process.env.npm_lifecycle_event === 'dev';
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    (!isDevCommand && hasBuiltDist) ||
+    (process.env.npm_lifecycle_event === 'start' && hasBuiltDist);
+
+  if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -1726,14 +1735,13 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  const port = Number(process.env.PORT ?? 3000);
+  const port = Number(process.env.PORT) || 3000;
   server.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });

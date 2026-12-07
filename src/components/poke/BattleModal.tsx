@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { pokeAudio } from '../../poke/audio';
-import { BOSSES, ELEMENT_LABELS, SHOP_ITEMS, STAGES, getSpecies } from '../../poke/pokemonData';
+import {
+  BOSSES,
+  ELEMENT_LABELS,
+  SHOP_ITEMS,
+  STAGES,
+  getPetEffectStyle,
+  getSpecies,
+} from '../../poke/pokemonData';
 import {
   calculateCatchRate,
   computeSkillDamage,
@@ -10,7 +17,16 @@ import {
   rollCaptureSuccess,
   useBagItemInBattle,
 } from '../../poke/rules';
-import type { ItemId, OwnedPokemon, PlayerSave, SkillDef, WildSpawn } from '../../poke/types';
+import type {
+  ElementType,
+  ItemId,
+  NpcMood,
+  OwnedPokemon,
+  PlayerSave,
+  SkillDef,
+  WildSpawn,
+} from '../../poke/types';
+import { NpcDialogueBox } from './NpcDialogueBox';
 import { PokemonPixelImg } from './PokemonPixelImg';
 
 export type SoloBattleConfig =
@@ -23,6 +39,7 @@ interface BattleModalProps {
   config: SoloBattleConfig;
   save: PlayerSave;
   onUpdateSave: (updater: (prev: PlayerSave) => PlayerSave) => void;
+  onWildResolved?: (spawnUid: string) => void;
   onClose: () => void;
   onGoNurseHouse: () => void;
 }
@@ -38,12 +55,36 @@ interface EnemyRuntime {
   burnTurns: number;
   stunTurns: number;
   isBoss: boolean;
+  isShiny?: boolean;
+}
+
+interface FloatingPopup {
+  id: number;
+  side: 'left' | 'right';
+  text: string;
+  color: string;
+}
+
+interface AttackFx {
+  from: 'left' | 'right';
+  type: ElementType;
+  label: string;
+}
+
+function playElementSfx(type: ElementType, isCritOrSuper: boolean) {
+  if (type === 'electric') pokeAudio.play('fx_electric');
+  else if (type === 'fire') pokeAudio.play('fx_fire');
+  else if (type === 'water') pokeAudio.play('fx_water');
+  else if (type === 'psychic' || type === 'ghost') pokeAudio.play('fx_psychic');
+  else if (type === 'dragon') pokeAudio.play('fx_dragon');
+  else pokeAudio.play(isCritOrSuper ? 'super_hit' : 'hit');
 }
 
 export function BattleModal({
   config,
   save,
   onUpdateSave,
+  onWildResolved,
   onClose,
   onGoNurseHouse,
 }: BattleModalProps) {
@@ -66,30 +107,36 @@ export function BattleModal({
   const [ballAnim, setBallAnim] = useState<null | { ball: string; status: 'throwing' | 'caught' | 'broke' }>(null);
   const [battleOutcome, setBattleOutcome] = useState<'fighting' | 'victory' | 'caught' | 'defeat'>('fighting');
   const [rewardBanner, setRewardBanner] = useState('');
-  const [logs, setLogs] = useState<string[]>(() => [
-    config.kind === 'wild'
-      ? `${getSpecies(config.spawn.speciesId).name} hoang dã xuất hiện! Làm yếu nó để ném bóng dễ trúng hơn!`
-      : `Trận chiến bắt đầu!`,
-  ]);
   const [shakeEnemy, setShakeEnemy] = useState(false);
   const [shakeAlly, setShakeAlly] = useState(false);
+  const [lungeSide, setLungeSide] = useState<null | 'left' | 'right'>(null);
+  const [attackFx, setAttackFx] = useState<AttackFx | null>(null);
+  const [popups, setPopups] = useState<FloatingPopup[]>([]);
+  const [petMood, setPetMood] = useState<NpcMood>('battle');
+  const [petSpeech, setPetSpeech] = useState(() =>
+    config.kind === 'wild'
+      ? `${getSpecies(config.spawn.speciesId).name}${config.spawn.isShiny ? ' Ánh Kim' : ''} đang đứng trước mặt! Hãy làm yếu nó rồi ném bóng nhé!`
+      : 'Tớ đã sẵn sàng đối đầu trực diện! Chọn tuyệt chiêu ngay!'
+  );
 
   function buildInitialEnemy(cfg: SoloBattleConfig, wave: number): EnemyRuntime {
     if (cfg.kind === 'wild') {
       const sp = getSpecies(cfg.spawn.speciesId);
       const mult = 1 + (cfg.spawn.level - 1) * 0.14;
-      const maxHp = Math.round(sp.baseHp * mult * (cfg.spawn.isBoss ? 2.2 : 1.0));
+      const shinyMult = cfg.spawn.isShiny ? 1.15 : 1;
+      const maxHp = Math.round(sp.baseHp * mult * (cfg.spawn.isBoss ? 2.2 : 1.0) * shinyMult);
       return {
         speciesId: sp.id,
-        name: cfg.spawn.isBoss ? `Boss ${sp.name}` : sp.name,
+        name: `${cfg.spawn.isBoss ? 'Boss ' : cfg.spawn.isShiny ? '★ ' : ''}${sp.name}`,
         level: cfg.spawn.level,
         hp: maxHp,
         maxHp,
-        atk: Math.round(sp.baseAtk * mult * 0.9),
+        atk: Math.round(sp.baseAtk * mult * 0.9 * shinyMult),
         def: Math.round(sp.baseDef * mult * 0.85),
         burnTurns: 0,
         stunTurns: 0,
         isBoss: Boolean(cfg.spawn.isBoss),
+        isShiny: Boolean(cfg.spawn.isShiny),
       };
     }
     if (cfg.kind === 'boss') {
@@ -127,7 +174,6 @@ export function BattleModal({
         isBoss: Boolean(lead.isBoss),
       };
     }
-    // Arena AI
     const arenaPool = ['pikachu', 'charizard', 'lucario', 'dragonite'];
     const spId = arenaPool[cfg.challengerIdx % arenaPool.length];
     const sp = getSpecies(spId);
@@ -148,7 +194,14 @@ export function BattleModal({
     };
   }
 
-  // Persist current party HP back to save whenever party changes
+  const spawnPopup = (side: 'left' | 'right', text: string, color: string) => {
+    const id = Date.now() + Math.random();
+    setPopups((prev) => [...prev.slice(-3), { id, side, text, color }]);
+    setTimeout(() => {
+      setPopups((prev) => prev.filter((p) => p.id !== id));
+    }, 850);
+  };
+
   const syncPartyHpToSave = (nextParty: OwnedPokemon[]) => {
     const byUid = new Map(nextParty.map((p) => [p.uid, p]));
     onUpdateSave((prev) => ({
@@ -161,27 +214,33 @@ export function BattleModal({
   const allySpecies = activeAlly ? getSpecies(activeAlly.speciesId) : getSpecies('pikachu');
   const enemySpecies = getSpecies(enemy.speciesId);
 
-  const pushLog = (text: string) => {
-    setLogs((prev) => [...prev.slice(-6), text]);
+  const pushDialogue = (mood: NpcMood, text: string) => {
+    setPetMood(mood);
+    setPetSpeech(text);
   };
 
   useEffect(() => {
     if (party.length > 0 && party.every((p) => p.hp <= 0) && battleOutcome === 'fighting') {
       setBattleOutcome('defeat');
       pokeAudio.play('defeat');
+      pushDialogue('worried', 'Hu hu... Cả đội kiệt sức rồi! Mau ghé Nhà Y Tá Joy nhé!');
     }
   }, [party, battleOutcome]);
 
   const handleVictoryRewards = (caughtSpeciesId?: string) => {
+    if (config.kind === 'wild') {
+      onWildResolved?.(config.spawn.uid);
+    }
+
     let goldEarned = 0;
     let ticketsEarned = 0;
     let expGain = 55;
     let bonusPotions = 0;
 
     if (config.kind === 'wild') {
-      goldEarned = 90 + enemy.level * 22 + (enemy.isBoss ? 400 : 0);
+      goldEarned = 90 + enemy.level * 22 + (enemy.isBoss ? 400 : 0) + (enemy.isShiny ? 250 : 0);
       expGain = 45 + enemy.level * 14;
-      if (enemy.isBoss) ticketsEarned = 1;
+      if (enemy.isBoss || enemy.isShiny) ticketsEarned = 1;
     } else if (config.kind === 'boss') {
       const boss = BOSSES.find((b) => b.id === config.bossId) ?? BOSSES[0];
       goldEarned = boss.rewardGold;
@@ -225,13 +284,12 @@ export function BattleModal({
       };
 
       if (caughtSpeciesId) {
-        const caughtPoke = createOwnedPokemon(caughtSpeciesId, enemy.level, 0);
+        const caughtPoke = createOwnedPokemon(caughtSpeciesId, enemy.level, 0, undefined, Boolean(enemy.isShiny));
         const alreadyHas = nextSave.collection.some((c) => c.speciesId === caughtSpeciesId);
         if (alreadyHas) {
-          // Boost awakening star on duplicate catch!
           nextSave.collection = nextSave.collection.map((c) =>
             c.speciesId === caughtSpeciesId
-              ? { ...c, awakening: Math.min(5, c.awakening + 1) }
+              ? { ...c, awakening: Math.min(5, c.awakening + 1), isShiny: Boolean(c.isShiny || enemy.isShiny) }
               : c
           );
         } else {
@@ -262,7 +320,7 @@ export function BattleModal({
         nextEnemy.hp = Math.max(0, nextEnemy.hp - burnDmg);
         nextEnemy.burnTurns -= 1;
         setEnemy(nextEnemy);
-        pushLog(`${nextEnemy.name} bị Bỏng -${burnDmg} HP!`);
+        spawnPopup('right', `-${burnDmg} Bỏng`, '#fb923c');
         if (nextEnemy.hp <= 0) {
           handleEnemyDefeated();
           return;
@@ -272,7 +330,7 @@ export function BattleModal({
       if (nextEnemy.stunTurns > 0) {
         nextEnemy.stunTurns -= 1;
         setEnemy(nextEnemy);
-        pushLog(`${nextEnemy.name} đang Choáng, không thể ra đòn!`);
+        pushDialogue('excited', `${nextEnemy.name} bị Choáng đứng im rồi! Cơ hội tuyệt vời!`);
         setBusy(false);
         return;
       }
@@ -308,24 +366,38 @@ export function BattleModal({
       setParty(nextParty);
       syncPartyHpToSave(nextParty);
 
+      setLungeSide('right');
+      setAttackFx({ from: 'right', type: eSkill.type, label: eSkill.name });
+      setTimeout(() => {
+        setLungeSide(null);
+        setAttackFx(null);
+      }, 360);
+
       setShakeAlly(true);
       setTimeout(() => setShakeAlly(false), 260);
-      pokeAudio.play('hit');
-      pushLog(`${nextEnemy.name} dùng ${eSkill.name} (-${dmgRes.damage} HP)!`);
+      playElementSfx(eSkill.type, false);
+      spawnPopup('left', `-${dmgRes.damage}`, '#fb7185');
 
       if (nextHp <= 0) {
         const nextAlive = nextParty.findIndex((p) => p.hp > 0);
         if (nextAlive >= 0) {
           setActiveIdx(nextAlive);
-          pushLog(`${tSp.name} gục ngã! ${getSpecies(nextParty[nextAlive].speciesId).name} vào thay!`);
+          pushDialogue(
+            'worried',
+            `${tSp.name} gục mất rồi! ${getSpecies(nextParty[nextAlive].speciesId).name} ra thay ngay!`
+          );
         } else {
           setBattleOutcome('defeat');
           pokeAudio.play('defeat');
-          pushLog('Toàn đội đã gục! Dùng Đá Hồi Sinh hoặc về Nhà Y Tá Joy!');
+          pushDialogue('worried', 'Toàn đội đã gục ngã! Dùng Đá Hồi Sinh hoặc về Nhà Y Tá Joy!');
         }
+      } else if (nextHp < target.maxHp * 0.32) {
+        pushDialogue('worried', `Á! ${nextEnemy.name} dùng ${eSkill.name} mạnh quá! Mau dùng Thuốc Hồi Máu nhé!`);
+      } else {
+        pushDialogue('battle', `${nextEnemy.name} tung ${eSkill.name} (-${dmgRes.damage} HP)! Tới lượt tụi mình!`);
       }
       setBusy(false);
-    }, 420);
+    }, 450);
   };
 
   const handleEnemyDefeated = () => {
@@ -337,13 +409,14 @@ export function BattleModal({
         const nextE = buildInitialEnemy(config, nextW);
         setEnemy(nextE);
         setBusy(false);
-        pushLog(`Đợt ${nextW + 1}/${st.waves.length}: ${nextE.name} xuất hiện!`);
+        pushDialogue('excited', `Hạ gọn đợt trước! Đợt ${nextW + 1}/${st.waves.length}: ${nextE.name} xuất hiện!`);
         return;
       }
     }
     setBattleOutcome('victory');
     pokeAudio.play('victory');
     handleVictoryRewards();
+    pushDialogue('proud', 'Tuyệt vời! Tụi mình đã chiến thắng đối thủ rồi!');
     setBusy(false);
   };
 
@@ -359,7 +432,7 @@ export function BattleModal({
     if (skill.cooldown > 0) nextCd[skill.id] = skill.cooldown;
     setCooldowns(nextCd);
 
-    const isCrit = Math.random() < 0.16;
+    const isCrit = Math.random() < 0.18;
     const res = computeSkillDamage({
       attackerAtk: activeAlly.atk,
       defenderDef: enemy.def,
@@ -387,35 +460,56 @@ export function BattleModal({
       nextParty = nextParty.map((p, i) =>
         i === activeIdx ? { ...p, hp: Math.min(p.maxHp, p.hp + h) } : p
       );
+      spawnPopup('left', `+${h} HP`, '#4ade80');
       pokeAudio.play('heal');
     } else if (skill.effect === 'heal_team') {
       nextParty = nextParty.map((p) =>
         p.hp > 0 ? { ...p, hp: Math.min(p.maxHp, p.hp + Math.round(p.maxHp * (skill.effectValue ?? 0.3))) } : p
       );
+      spawnPopup('left', '+Hồi Đội', '#4ade80');
       pokeAudio.play('heal');
     } else if (skill.effect === 'lifesteal') {
       const h = Math.round(res.damage * (skill.effectValue ?? 0.5));
       nextParty = nextParty.map((p, i) =>
         i === activeIdx ? { ...p, hp: Math.min(p.maxHp, p.hp + h) } : p
       );
+      spawnPopup('left', `+${h} HP`, '#4ade80');
     } else if (skill.effect === 'shield') {
-      nextShield += Math.round(activeAlly.maxHp * (skill.effectValue ?? 0.35));
+      const sh = Math.round(activeAlly.maxHp * (skill.effectValue ?? 0.35));
+      nextShield += sh;
       setShield(nextShield);
+      spawnPopup('left', `+${sh} Khiên`, '#38bdf8');
     }
 
     setParty(nextParty);
     syncPartyHpToSave(nextParty);
     setEnemy(nextEnemy);
+
+    setLungeSide('left');
+    setAttackFx({ from: 'left', type: skill.type, label: skill.name });
+    setTimeout(() => {
+      setLungeSide(null);
+      setAttackFx(null);
+    }, 360);
+
     setShakeEnemy(true);
     setTimeout(() => setShakeEnemy(false), 260);
 
-    pokeAudio.play(res.effectiveness === 'super' || isCrit ? 'super_hit' : 'hit');
-    pushLog(
-      `${allySpecies.name} dùng ${skill.name}: -${res.damage} HP${res.effectiveness === 'super' ? ' (Siêu Hiệu Quả!)' : ''}${isCrit ? ' [Chí Mạng]' : ''}!`
+    playElementSfx(skill.type, res.effectiveness === 'super' || isCrit);
+    spawnPopup(
+      'right',
+      `-${res.damage}${isCrit ? '!' : ''}`,
+      res.effectiveness === 'super' || isCrit ? '#fde047' : '#ffffff'
     );
 
+    if (res.effectiveness === 'super' || isCrit) {
+      pushDialogue('excited', `Đỉnh quá! ${skill.name} gây ${res.damage} sát thương cực mạnh!`);
+    } else {
+      pushDialogue('battle', `${allySpecies.name} phóng ${skill.name} thẳng vào ${nextEnemy.name}!`);
+    }
+
     if (nextEnemy.hp <= 0) {
-      setTimeout(() => handleEnemyDefeated(), 320);
+      setTimeout(() => handleEnemyDefeated(), 340);
       return;
     }
     runEnemyTurn(nextEnemy, nextParty, nextShield);
@@ -425,10 +519,9 @@ export function BattleModal({
     if (busy || battleOutcome !== 'fighting') return;
     if ((save.bag[itemId] ?? 0) <= 0) return;
 
-    // Pokeball throwing!
     if (itemId === 'pokeball' || itemId === 'greatball' || itemId === 'ultraball') {
       if (config.kind !== 'wild' || enemy.isBoss) {
-        pushLog('Chỉ có thể ném Bóng thu phục Pokémon hoang dã!');
+        pushDialogue('worried', 'Chỉ có thể ném Bóng thu phục Pokémon hoang dã thôi!');
         return;
       }
       setBusy(true);
@@ -441,6 +534,7 @@ export function BattleModal({
       const success = rollCaptureSuccess(rate);
       pokeAudio.play('ball_throw');
       setBallAnim({ ball: itemId, status: 'throwing' });
+      pushDialogue('excited', `Ném bóng vào ${enemy.name} (Tỉ lệ ${rate}%)... Hồi hộp quá!`);
 
       setTimeout(() => pokeAudio.play('ball_wobble'), 420);
       setTimeout(() => pokeAudio.play('ball_wobble'), 860);
@@ -450,12 +544,12 @@ export function BattleModal({
           pokeAudio.play('catch_win');
           setBattleOutcome('caught');
           handleVictoryRewards(enemy.speciesId);
-          pushLog(`BẮT ĐƯỢC! ${enemy.name} đã gia nhập đội hình!`);
+          pushDialogue('happy', `YAY! Thu phục được ${enemy.name} gia nhập đội hình rồi!`);
           setBusy(false);
         } else {
           setBallAnim({ ball: itemId, status: 'broke' });
           pokeAudio.play('catch_fail');
-          pushLog(`${enemy.name} đã thoát khỏi bóng! Hãy đánh nó yếu máu hơn nữa!`);
+          pushDialogue('worried', `${enemy.name} thoát khỏi bóng mất rồi! Đánh nó yếu hơn chút nữa nhé!`);
           setTimeout(() => {
             setBallAnim(null);
             runEnemyTurn(enemy, party, shield);
@@ -465,10 +559,9 @@ export function BattleModal({
       return;
     }
 
-    // Potion or Revive Stone!
     const res = useBagItemInBattle(party, targetIdx, itemId);
     if (!res.ok) {
-      pushLog(res.message);
+      pushDialogue('worried', res.message);
       return;
     }
     setBusy(true);
@@ -478,8 +571,10 @@ export function BattleModal({
       ...prev,
       bag: { ...prev.bag, [itemId]: Math.max(0, (prev.bag[itemId] ?? 0) - 1) },
     }));
-    pokeAudio.play(itemId === 'revive_stone' || itemId === 'max_revive' ? 'revive' : 'heal');
-    pushLog(res.message);
+    const isRevive = itemId === 'revive_stone' || itemId === 'max_revive';
+    pokeAudio.play(isRevive ? 'revive' : 'heal');
+    spawnPopup('left', isRevive ? 'Hồi Sinh!' : '+HP', '#4ade80');
+    pushDialogue('caring', res.message);
     runEnemyTurn(enemy, res.nextParty, shield);
   };
 
@@ -489,16 +584,18 @@ export function BattleModal({
 
   const enemyHpPct = Math.max(0, Math.round((enemy.hp / Math.max(1, enemy.maxHp)) * 100));
   const allyHpPct = activeAlly ? Math.max(0, Math.round((activeAlly.hp / Math.max(1, activeAlly.maxHp)) * 100)) : 0;
+  const allyFx = getPetEffectStyle(allySpecies.id);
+  const enemyFx = getPetEffectStyle(enemy.speciesId);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#070b14]/95 p-2 sm:p-4">
-      <div className="poke-panel flex max-h-[96dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl">
+      <div className="poke-panel flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl">
         {/* Top Battle Bar */}
         <div className="flex items-center justify-between border-b border-slate-700 bg-slate-900/90 px-4 py-2.5">
           <div>
             <p className="font-display text-sm font-bold text-amber-300">
               {config.kind === 'wild'
-                ? 'Solo Pokémon Hoang Dã'
+                ? 'Đấu Trường Hoang Dã (Đối Mặt Trực Diện)'
                 : config.kind === 'boss'
                   ? 'Săn Boss Farm Tiền'
                   : config.kind === 'stage'
@@ -515,67 +612,27 @@ export function BattleModal({
           </button>
         </div>
 
-        {/* Pixel Arena Viewport */}
-        <div className="relative flex flex-col justify-between bg-gradient-to-b from-[#162742] via-[#1c3932] to-[#132920] px-4 py-4 sm:px-6 sm:py-5">
-          {/* Enemy Status + Sprite */}
-          <div className="flex items-start justify-between gap-3">
-            <div className="w-52 rounded-xl border border-slate-600/80 bg-slate-950/85 p-2.5">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="truncate text-white">{enemy.name}</span>
-                <span className="font-mono-num text-amber-300">Lv.{enemy.level}</span>
-              </div>
-              <div className="mt-1 flex items-center gap-2 text-[11px]">
-                <span style={{ color: ELEMENT_LABELS[enemySpecies.type].color }}>
-                  {ELEMENT_LABELS[enemySpecies.type].name}
-                </span>
-                {enemy.burnTurns > 0 && <span className="text-orange-400">· Bỏng</span>}
-                {enemy.stunTurns > 0 && <span className="text-yellow-300">· Choáng</span>}
-              </div>
-              <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full transition-all duration-200 ${
-                    enemyHpPct > 50 ? 'bg-emerald-400' : enemyHpPct > 22 ? 'bg-amber-400' : 'bg-rose-500'
-                  }`}
-                  style={{ width: `${enemyHpPct}%` }}
-                />
-              </div>
-              <div className="font-mono-num mt-1 flex justify-between text-[11px] text-slate-300">
-                <span>HP {enemy.hp}/{enemy.maxHp}</span>
-                {config.kind === 'wild' && !enemy.isBoss && (
-                  <span className="text-emerald-300">Bắt: {catchRatePokeball}%</span>
-                )}
-              </div>
-            </div>
+        {/* Horizontal Face-to-Face Battlefield */}
+        <div
+          data-testid="face-to-face-arena"
+          className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-b from-[#13223b] via-[#17362e] to-[#0f241c] px-3 py-4 sm:px-6 sm:py-5"
+        >
+          {/* Horizon sky/arena floor line */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent" />
 
-            <div className={`relative transition-transform duration-150 ${shakeEnemy ? 'translate-x-2 scale-95 brightness-150' : ''}`}>
-              {ballAnim ? (
-                <div className="flex h-24 w-24 flex-col items-center justify-center">
-                  <div
-                    className={`h-12 w-12 rounded-full border-4 border-slate-950 ${
-                      ballAnim.status === 'caught' ? 'bg-emerald-400' : 'animate-bounce bg-rose-500'
-                    }`}
-                  />
-                  <span className="mt-1 text-xs font-bold text-amber-300">
-                    {ballAnim.status === 'throwing' ? 'Đang thu phục...' : ballAnim.status === 'caught' ? 'Thành công!' : 'Thoát mất!'}
-                  </span>
-                </div>
-              ) : (
-                <PokemonPixelImg speciesId={enemy.speciesId} frame={0} size={96} flipX alt={enemy.name} />
-              )}
-            </div>
-          </div>
-
-          {/* Ally Sprite + Status */}
-          <div className="mt-3 flex items-end justify-between gap-3">
-            <div className={`transition-transform duration-150 ${shakeAlly ? '-translate-x-2 scale-95 brightness-150' : ''}`}>
-              <PokemonPixelImg speciesId={allySpecies.id} frame={1} size={92} alt={allySpecies.name} />
-            </div>
-
+          {/* Status Bars Row (Left: Player's Pokemon, Right: Enemy) */}
+          <div className="relative z-10 grid grid-cols-2 gap-3">
+            {/* Ally HP Panel (Left) */}
             {activeAlly && (
-              <div className="w-56 rounded-xl border border-slate-600/80 bg-slate-950/85 p-2.5">
+              <div className="rounded-xl border border-emerald-400/50 bg-slate-950/85 p-2.5">
                 <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="truncate text-white">{allySpecies.name}</span>
+                  <span className="truncate text-white">
+                    {activeAlly.isShiny ? '★ ' : ''}{allySpecies.name}
+                  </span>
                   <span className="font-mono-num text-amber-300">Lv.{activeAlly.level}</span>
+                </div>
+                <div className="mt-0.5 text-[10px] font-semibold" style={{ color: allyFx.sparkColor }}>
+                  {allyFx.label}
                 </div>
                 <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
                   <div
@@ -591,12 +648,149 @@ export function BattleModal({
                 </div>
               </div>
             )}
+
+            {/* Enemy HP Panel (Right) */}
+            <div className="rounded-xl border border-rose-400/50 bg-slate-950/85 p-2.5">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="truncate text-white">{enemy.name}</span>
+                <span className="font-mono-num text-amber-300">Lv.{enemy.level}</span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold">
+                <span style={{ color: ELEMENT_LABELS[enemySpecies.type].color }}>
+                  Hệ {ELEMENT_LABELS[enemySpecies.type].name}
+                </span>
+                {enemy.burnTurns > 0 && <span className="text-orange-400">· Bỏng</span>}
+                {enemy.stunTurns > 0 && <span className="text-yellow-300">· Choáng</span>}
+              </div>
+              <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full transition-all duration-200 ${
+                    enemyHpPct > 50 ? 'bg-emerald-400' : enemyHpPct > 22 ? 'bg-amber-400' : 'bg-rose-500'
+                  }`}
+                  style={{ width: `${enemyHpPct}%` }}
+                />
+              </div>
+              <div className="font-mono-num mt-1 flex justify-between text-[11px] text-slate-300">
+                <span>HP {enemy.hp}/{enemy.maxHp}</span>
+                {config.kind === 'wild' && !enemy.isBoss && (
+                  <span className="text-emerald-300">Bắt: {catchRatePokeball}%</span>
+                )}
+              </div>
+            </div>
           </div>
+
+          {/* Face-to-Face Combatants Row (Left Ally facing Right <-> Right Enemy facing Left) */}
+          <div className="relative z-10 mt-4 flex min-h-[124px] items-center justify-between px-2 sm:px-10">
+            {/* LEFT: Player's Pokemon facing RIGHT */}
+            <div
+              data-testid="battle-ally-side"
+              className={`relative flex flex-col items-center transition-transform duration-150 ${
+                lungeSide === 'left' ? 'translate-x-8 scale-105' : ''
+              } ${shakeAlly ? '-translate-x-2 scale-95 brightness-150' : ''}`}
+            >
+              <PokemonPixelImg
+                speciesId={allySpecies.id}
+                frame={lungeSide === 'left' ? 1 : 0}
+                size={96}
+                flipX
+                isShiny={Boolean(activeAlly?.isShiny)}
+                showAura
+                alt={allySpecies.name}
+              />
+              <div className="mt-1 h-3 w-24 rounded-full bg-black/45 blur-[2px]" />
+              {popups
+                .filter((p) => p.side === 'left')
+                .map((p) => (
+                  <span
+                    key={p.id}
+                    className="font-display pointer-events-none absolute -top-4 text-base font-extrabold drop-shadow"
+                    style={{ color: p.color }}
+                  >
+                    {p.text}
+                  </span>
+                ))}
+            </div>
+
+            {/* CENTER: VS / Projectile Clash Lane */}
+            <div className="relative flex flex-1 items-center justify-center px-2">
+              {attackFx ? (
+                <div
+                  className="animate-pulse rounded-xl border-2 px-3 py-1.5 text-center text-xs font-extrabold text-white shadow-lg"
+                  style={{
+                    borderColor: ELEMENT_LABELS[attackFx.type].color,
+                    backgroundColor: `${ELEMENT_LABELS[attackFx.type].color}33`,
+                  }}
+                >
+                  {attackFx.from === 'left' ? '➔ ' : '← '}
+                  {attackFx.label}
+                </div>
+              ) : (
+                <span className="font-display text-sm font-black tracking-widest text-amber-300/60">
+                  VS
+                </span>
+              )}
+            </div>
+
+            {/* RIGHT: Enemy Pokemon facing LEFT */}
+            <div
+              data-testid="battle-enemy-side"
+              className={`relative flex flex-col items-center transition-transform duration-150 ${
+                lungeSide === 'right' ? '-translate-x-8 scale-105' : ''
+              } ${shakeEnemy ? 'translate-x-2 scale-95 brightness-150' : ''}`}
+            >
+              {ballAnim ? (
+                <div className="flex h-24 w-24 flex-col items-center justify-center">
+                  <div
+                    className={`h-12 w-12 rounded-full border-4 border-slate-950 ${
+                      ballAnim.status === 'caught' ? 'bg-emerald-400' : 'animate-bounce bg-rose-500'
+                    }`}
+                  />
+                  <span className="mt-1 text-xs font-bold text-amber-300">
+                    {ballAnim.status === 'throwing' ? 'Đang thu phục...' : ballAnim.status === 'caught' ? 'Thành công!' : 'Thoát mất!'}
+                  </span>
+                </div>
+              ) : (
+                <PokemonPixelImg
+                  speciesId={enemy.speciesId}
+                  frame={lungeSide === 'right' ? 1 : 0}
+                  size={enemy.isBoss ? 108 : 96}
+                  flipX={false}
+                  isShiny={Boolean(enemy.isShiny)}
+                  showAura
+                  alt={enemy.name}
+                />
+              )}
+              <div className="mt-1 h-3 w-24 rounded-full bg-black/45 blur-[2px]" />
+              {popups
+                .filter((p) => p.side === 'right')
+                .map((p) => (
+                  <span
+                    key={p.id}
+                    className="font-display pointer-events-none absolute -top-4 text-base font-extrabold drop-shadow"
+                    style={{ color: p.color }}
+                  >
+                    {p.text}
+                  </span>
+                ))}
+            </div>
+          </div>
+          <p className="relative z-10 mt-1 text-center text-[10px] font-medium text-slate-300/80">
+            Hiệu ứng địch: {enemyFx.label}
+          </p>
         </div>
 
-        {/* Combat Log Strip */}
-        <div className="border-y border-slate-700 bg-slate-950/90 px-4 py-2 text-xs text-slate-200">
-          {logs[logs.length - 1]}
+        {/* Expressive Companion Portrait Dialogue Strip */}
+        <div className="border-y border-slate-700 bg-slate-950/95 p-2.5">
+          <NpcDialogueBox
+            character="pet"
+            speakerName={allySpecies.name}
+            speakerTitle="Bạn Đồng Hành"
+            mood={petMood}
+            text={petSpeech}
+            petSpeciesId={allySpecies.id}
+            petIsShiny={Boolean(activeAlly?.isShiny)}
+            accentColor={allyFx.sparkColor}
+          />
         </div>
 
         {/* Bottom Controls or End State */}
@@ -635,7 +829,6 @@ export function BattleModal({
             </div>
           ) : (
             <>
-              {/* Action Tabs */}
               <div className="mb-3 grid grid-cols-3 gap-2">
                 <button
                   type="button"
@@ -770,7 +963,7 @@ export function BattleModal({
                           setActiveIdx(idx);
                           setShield(0);
                           setSubTab('skills');
-                          pushLog(`Tung ${sp.name} ra chiến đấu!`);
+                          pushDialogue('battle', `Tới lượt ${sp.name} xung trận! Cố lên!`);
                         }}
                         className={`flex min-h-[54px] items-center gap-2 rounded-xl border p-2 text-left ${
                           isCurrent
@@ -778,7 +971,7 @@ export function BattleModal({
                             : 'border-slate-700 bg-slate-800/90'
                         }`}
                       >
-                        <PokemonPixelImg speciesId={p.speciesId} size={36} alt={sp.name} />
+                        <PokemonPixelImg speciesId={p.speciesId} size={36} isShiny={Boolean(p.isShiny)} alt={sp.name} />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-xs font-bold text-white">{sp.name}</div>
                           <div className="font-mono-num text-[11px] text-slate-300">

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { pokeAudio } from '../../poke/audio';
 import { SHOP_ITEMS } from '../../poke/pokemonData';
-import type { ItemId, PlayerSave } from '../../poke/types';
+import type { ItemId, NpcMood, PlayerSave } from '../../poke/types';
+import { NpcDialogueBox } from './NpcDialogueBox';
 
 interface ShopModalProps {
   save: PlayerSave;
@@ -11,19 +12,28 @@ interface ShopModalProps {
 
 export function ShopModal({ save, onBuyItem, onClose }: ShopModalProps) {
   const [cat, setCat] = useState<'all' | 'heal' | 'revive' | 'ball' | 'upgrade'>('all');
-  const [toast, setToast] = useState('');
+  const [mood, setMood] = useState<NpcMood>('happy');
+  const [dialogueText, setDialogueText] = useState(
+    'Chào mừng Huấn Luyện Viên! Thuốc Hồi Máu, Đá Hồi Sinh và Ultra Ball luôn sẵn sàng phục vụ chuyến phiêu lưu!'
+  );
 
   const filtered = SHOP_ITEMS.filter((i) => cat === 'all' || i.category === cat);
 
   const handleBuy = (id: ItemId, qty: number) => {
     const res = onBuyItem(id, qty);
     pokeAudio.play(res.ok ? 'coin' : 'catch_fail');
-    setToast(res.message);
+    if (res.ok) {
+      setMood('excited');
+      setDialogueText(`Cảm ơn bạn đã ủng hộ! ${res.message} Chúc bạn thu phục thật nhiều Pokémon xịn!`);
+    } else {
+      setMood('worried');
+      setDialogueText(`${res.message} Bạn có thể săn Boss hoặc mở Rương Kho Báu để kiếm thêm Vàng nhé.`);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#080c17]/90 p-3">
-      <div className="poke-panel flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-2xl p-4 sm:p-5">
+      <div className="poke-panel flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-2xl p-4 sm:p-5">
         <div className="flex items-center justify-between border-b border-slate-700 pb-3">
           <div>
             <p className="text-xs font-semibold text-sky-300">Cửa Hàng Trainer</p>
@@ -41,6 +51,17 @@ export function ShopModal({ save, onBuyItem, onClose }: ShopModalProps) {
           </div>
         </div>
 
+        <div className="mt-3">
+          <NpcDialogueBox
+            character="shopkeeper"
+            speakerName="Chủ Tiệm Kai"
+            speakerTitle="Cửa Hàng Trang Bị"
+            mood={mood}
+            text={dialogueText}
+            accentColor="#38bdf8"
+          />
+        </div>
+
         {/* Category Filter */}
         <div className="mt-3 flex flex-wrap gap-1.5">
           {[
@@ -53,7 +74,10 @@ export function ShopModal({ save, onBuyItem, onClose }: ShopModalProps) {
             <button
               key={t.id}
               type="button"
-              onClick={() => setCat(t.id as typeof cat)}
+              onClick={() => {
+                setCat(t.id as typeof cat);
+                setMood('caring');
+              }}
               className={`min-h-[38px] rounded-lg border px-3 text-xs font-bold whitespace-nowrap ${
                 cat === t.id
                   ? 'border-sky-300 bg-sky-400 text-slate-950'
@@ -64,12 +88,6 @@ export function ShopModal({ save, onBuyItem, onClose }: ShopModalProps) {
             </button>
           ))}
         </div>
-
-        {toast && (
-          <div className="mt-2 rounded-lg border border-amber-400/40 bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-200">
-            {toast}
-          </div>
-        )}
 
         <div className="mt-3 grid flex-1 grid-cols-1 gap-2.5 overflow-y-auto sm:grid-cols-2">
           {filtered.map((item) => {

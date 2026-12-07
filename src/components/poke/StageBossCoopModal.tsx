@@ -3,6 +3,7 @@ import { pokeAudio } from '../../poke/audio';
 import { BOSSES, ELEMENT_LABELS, STAGES, getSpecies } from '../../poke/pokemonData';
 import { getActivePartyPokemon, getCoopSlotQuota } from '../../poke/rules';
 import type { CoopRoomState, ItemId, PlayerSave, PvpDuelState } from '../../poke/types';
+import { NpcDialogueBox } from './NpcDialogueBox';
 import { PokemonPixelImg } from './PokemonPixelImg';
 
 interface StageBossCoopModalProps {
@@ -135,63 +136,66 @@ export function StageBossCoopModal({
             </button>
           </div>
 
-          {/* Enemies */}
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {battle.enemies.map((e, idx) => {
-              const pct = Math.max(0, Math.round((e.hp / Math.max(1, e.maxHp)) * 100));
-              return (
-                <button
-                  key={e.uid}
-                  type="button"
-                  onClick={() => setSelectedEnemyIdx(idx)}
-                  className={`flex items-center gap-3 rounded-xl border p-2.5 text-left ${
-                    selectedEnemyIdx === idx ? 'border-rose-400 bg-rose-950/40' : 'border-slate-700 bg-slate-900'
-                  }`}
-                >
-                  <PokemonPixelImg speciesId={e.speciesId} size={56} flipX alt={e.name} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between text-xs font-bold text-white">
-                      <span className="truncate">{e.name}</span>
-                      <span className="font-mono-num text-amber-300">Lv.{e.level}</span>
+          {/* Face-to-Face Co-op Battlefield: Allies (Left facing Right) vs Enemies (Right facing Left) */}
+          <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-slate-700 bg-gradient-to-r from-[#132920] via-[#13223b] to-[#2c1522] p-3 sm:grid-cols-2">
+            {/* Allies Left */}
+            <div className="grid grid-cols-2 gap-2">
+              {battle.allies.map((a, idx) => {
+                const pct = Math.max(0, Math.round((a.hp / Math.max(1, a.maxHp)) * 100));
+                const isCurrent = idx === battle.activeAllyIndex && battle.status === 'fighting';
+                return (
+                  <div
+                    key={`${a.uid}-${idx}`}
+                    className={`rounded-xl border p-2 ${
+                      isCurrent ? 'border-amber-300 bg-amber-950/40' : 'border-slate-700 bg-slate-900/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <PokemonPixelImg speciesId={a.speciesId} size={38} flipX showAura alt={a.name} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-white">{a.name}</div>
+                        <div className="truncate text-[10px] text-sky-300">{a.ownerName}</div>
+                      </div>
                     </div>
-                    <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
-                      <div className="h-full bg-rose-500" style={{ width: `${pct}%` }} />
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div className="h-full bg-emerald-400" style={{ width: `${pct}%` }} />
                     </div>
-                    <div className="font-mono-num mt-0.5 text-[11px] text-slate-300">HP {e.hp}/{e.maxHp}</div>
+                    <div className="font-mono-num mt-0.5 text-[10px] text-slate-300">
+                      {a.hp > 0 ? `${a.hp}/${a.maxHp}` : 'Gục ngã'}
+                    </div>
                   </div>
-                </button>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
 
-          {/* 4-Slot Co-op Allies */}
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {battle.allies.map((a, idx) => {
-              const pct = Math.max(0, Math.round((a.hp / Math.max(1, a.maxHp)) * 100));
-              const isCurrent = idx === battle.activeAllyIndex && battle.status === 'fighting';
-              return (
-                <div
-                  key={`${a.uid}-${idx}`}
-                  className={`rounded-xl border p-2 ${
-                    isCurrent ? 'border-amber-300 bg-amber-950/35' : 'border-slate-700 bg-slate-900/80'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <PokemonPixelImg speciesId={a.speciesId} size={34} alt={a.name} />
+            {/* Enemies Right */}
+            <div className="flex flex-col justify-center gap-2">
+              {battle.enemies.map((e, idx) => {
+                const pct = Math.max(0, Math.round((e.hp / Math.max(1, e.maxHp)) * 100));
+                return (
+                  <button
+                    key={e.uid}
+                    type="button"
+                    onClick={() => setSelectedEnemyIdx(idx)}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-2.5 text-left ${
+                      selectedEnemyIdx === idx ? 'border-rose-400 bg-rose-950/45' : 'border-slate-700 bg-slate-900/85'
+                    }`}
+                  >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-white">{a.name}</div>
-                      <div className="truncate text-[10px] text-sky-300">{a.ownerName}</div>
+                      <div className="flex justify-between text-xs font-bold text-white">
+                        <span className="truncate">{e.name}</span>
+                        <span className="font-mono-num text-amber-300">Lv.{e.level}</span>
+                      </div>
+                      <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                        <div className="h-full bg-rose-500" style={{ width: `${pct}%` }} />
+                      </div>
+                      <div className="font-mono-num mt-0.5 text-[11px] text-slate-300">HP {e.hp}/{e.maxHp}</div>
                     </div>
-                  </div>
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div className="h-full bg-emerald-400" style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="font-mono-num mt-0.5 text-[10px] text-slate-300">
-                    {a.hp > 0 ? `${a.hp}/${a.maxHp}` : 'Gục ngã'}
-                  </div>
-                </div>
-              );
-            })}
+                    <PokemonPixelImg speciesId={e.speciesId} size={58} flipX={false} showAura alt={e.name} />
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="mt-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200">
@@ -308,6 +312,25 @@ export function StageBossCoopModal({
           >
             Đóng
           </button>
+        </div>
+
+        <div className="mt-3">
+          <NpcDialogueBox
+            character="coach"
+            speakerName="Đội Trưởng Leon"
+            speakerTitle="Đấu Trường & Co-op"
+            mood={tab === 'bosses' || tab === 'arena' ? 'battle' : 'proud'}
+            text={
+              tab === 'coop'
+                ? 'Bạn đang ở Thế Giới Chung hoặc có thể lập phòng Co-op riêng 1-4 người để cùng nhau săn Boss!'
+                : tab === 'bosses'
+                  ? 'Các Boss hung dữ mang rất nhiều Vàng và Vé Gacha. Hãy chuẩn bị Thuốc và Đá Hồi Sinh!'
+                  : tab === 'arena'
+                    ? 'Đấu Trường Solo là nơi kiểm chứng sức mạnh thực thụ giữa bạn bè!'
+                    : 'Chọn Ải phiêu lưu để rèn luyện đội hình và mở khóa phần thưởng!'
+            }
+            accentColor="#c084fc"
+          />
         </div>
 
         {/* Navigation Tabs */}

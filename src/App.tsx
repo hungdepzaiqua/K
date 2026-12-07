@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pokeAudio } from './poke/audio';
-import { getSpecies } from './poke/pokemonData';
+import { WORLD_ZONES, getSpecies } from './poke/pokemonData';
 import {
   buyShopItem,
   chooseStarterPokemon,
@@ -13,8 +13,24 @@ import {
   performGachaSummon,
   togglePartyMember,
 } from './poke/rules';
-import type { CoopRoomState, ItemId, MapBuilding, PlayerSave, WildSpawn } from './poke/types';
-import { createInitialWildSpawns } from './poke/worldMap';
+import type {
+  CoopRoomState,
+  ItemId,
+  MapBuilding,
+  PlayerSave,
+  RareSpawnAlert,
+  TreasureChestSpawn,
+  WildSpawn,
+  ZoneDef,
+} from './poke/types';
+import {
+  buildRareSpawnAlert,
+  createInitialWildSpawns,
+  generateRandomWildSpawn,
+  generateTreasureChest,
+  isRareBroadcastCandidate,
+  pruneExpiredWildSpawns,
+} from './poke/worldMap';
 import { BattleModal, type SoloBattleConfig } from './components/poke/BattleModal';
 import { GachaQuestModal } from './components/poke/GachaQuestModal';
 import { NurseHouseModal } from './components/poke/NurseHouseModal';
@@ -62,16 +78,54 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
 
-  const [wildSpawns] = useState<WildSpawn[]>(() => createInitialWildSpawns());
+  const [localWildSpawns, setLocalWildSpawns] = useState<WildSpawn[]>(() => createInitialWildSpawns());
+  const [localChests, setLocalChests] = useState<TreasureChestSpawn[]>(() => [
+    generateTreasureChest(Date.now(), 1),
+    generateTreasureChest(Date.now(), 2),
+  ]);
+  const [localRareAlerts, setLocalRareAlerts] = useState<RareSpawnAlert[]>(() => {
+    const now = Date.now();
+    return createInitialWildSpawns(now)
+      .filter((w) => isRareBroadcastCandidate(w))
+      .map((w) => buildRareSpawnAlert(w, now))
+      .slice(0, 3);
+  });
+
+  const [currentZone, setCurrentZone] = useState<ZoneDef>(WORLD_ZONES.town);
+  const [compassTarget, setCompassTarget] = useState<{
+    x: number;
+    y: number;
+    label: string;
+    autoWalkSeq?: number;
+  } | null>(null);
+  const [localEmote, setLocalEmote] = useState<{ text: string; ts: number } | null>(null);
+  const [worldToast, setWorldToast] = useState<string>('');
+
   const [activeBattle, setActiveBattle] = useState<SoloBattleConfig | null>(null);
   const [activeModal, setActiveModal] = useState<
     null | 'nurse' | 'shop' | 'gacha' | 'party' | 'stages' | 'bosses' | 'coop' | 'arena'
   >(null);
 
-  // Real-time WebSocket Co-op state (1-4 players)
+  // Real-time WebSocket Shared World & Co-op state
   const coopWsRef = useRef<WebSocket | null>(null);
   const [coopRoom, setCoopRoom] = useState<CoopRoomState | null>(null);
   const [coopConnected, setCoopConnected] = useState(false);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const localSeqRef = useRef(200);
+  const walkSeqRef = useRef(0);
+
+  // Sync BGM mood with game state
+  useEffect(() => {
+    if (screen === 'title') {
+      pokeAudio.setBgmMood('title');
+    } else if (activeBattle || coopRoom?.status === 'battle') {
+      pokeAudio.setBgmMood('battle');
+    } else if (activeModal === 'nurse') {
+      pokeAudio.setBgmMood('nurse');
+    } else {
+      pokeAudio.setBgmMood('explore');
+    }
+  }, [screen, activeBattle, activeModal, coopRoom?.status]);
 
   // Handle ?autostart=1 starter auto-pick so automated checks land straight in playable open world
   useEffect(() => {
@@ -157,13 +211,24 @@ export default function App() {
     [save]
   );
 
+  // Auto-join Shared Global Open World when entering gameplay
+  const autoJoinedRef = useRef(false);
+  useEffect(() => {
+    if (screen === 'playing' && save.starterChosen && !autoJoinedRef.current) {
+      autoJoinedRef.current = true;
+      joinCoopRoom('GLOBAL');
+    }
+  }, [screen, save.starterChosen, joinCoopRoom]);
+
   const leaveCoopRoom = useCallback(() => {
     coopWsRef.current?.send(JSON.stringify({ type: 'coop:leave' }));
     coopWsRef.current?.close();
     coopWsRef.current = null;
     setCoopConnected(false);
     setCoopRoom(null);
-  }, []);
+    // Rejoin GLOBAL shared map after leaving custom Co-op room
+    setTimeout(() => joinCoopRoom('GLOBAL'), 250);
+  }, [joinCoopRoom]);
 
   const sendCoopWs = useCallback((payload: Record<string, unknown>) => {
     if (coopWsRef.current?.readyState === WebSocket.OPEN) {
@@ -171,7 +236,7 @@ export default function App() {
     }
   }, []);
 
-  // Sync updated party to co-op room if connected
+  // Sync updated party to shared world / co-op room if connected
   useEffect(() => {
     if (coopConnected) {
       const party = getActivePartyPokemon(save);
@@ -182,6 +247,73 @@ export default function App() {
       });
     }
   }, [coopConnected, save.collection, save.partyUids, sendCoopWs, save]);
+
+  // Offline/solo fallback dynamic spawner + auto-despawn loop when WS not connected
+  useEffect(() => {
+    if (screen !== 'playing' || !save.starterChosen || coopConnected) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setLocalWildSpawns((prev) => {
+        const pruned = pruneExpiredWildSpawns(prev, now);
+        if (pruned.length < 16) {
+          const rareCount = pruned.filter((w) => isRareBroadcastCandidate(w)).length;
+          const nextSpawn = generateRandomWildSpawn(now, ++localSeqRef.current, {
+            forceRare: rareCount < 2 && Math.random() < 0.35,
+          });
+          if (isRareBroadcastCandidate(nextSpawn)) {
+            const alert = buildRareSpawnAlert(nextSpawn, now);
+            setLocalRareAlerts((prevA) => [...prevA.filter((a) => a.expiresAt > now), alert].slice(-4));
+          }
+          return [...pruned, nextSpawn];
+        }
+        return pruned;
+      });
+
+      setLocalChests((prev) => {
+        const pruned = prev.filter((c) => c.expiresAt > now);
+        if (pruned.length < 4 && Math.random() < 0.5) {
+          return [...pruned, generateTreasureChest(now, ++localSeqRef.current)];
+        }
+        return pruned;
+      });
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [screen, save.starterChosen, coopConnected]);
+
+  const activeWildSpawns = useMemo(
+    () => (coopRoom?.wildSpawns && coopRoom.wildSpawns.length > 0 ? coopRoom.wildSpawns : localWildSpawns),
+    [coopRoom?.wildSpawns, localWildSpawns]
+  );
+
+  const activeChests = useMemo(
+    () => (coopRoom?.chests ? coopRoom.chests : localChests),
+    [coopRoom?.chests, localChests]
+  );
+
+  const activeRareAlerts = useMemo(() => {
+    const raw = coopRoom?.rareAlerts ?? localRareAlerts;
+    const now = Date.now();
+    return raw.filter((a) => a.expiresAt > now);
+  }, [coopRoom?.rareAlerts, localRareAlerts]);
+
+  const latestRareAlert = activeRareAlerts[activeRareAlerts.length - 1] ?? null;
+
+  // Play herald chime when a brand new rare alert appears
+  useEffect(() => {
+    if (latestRareAlert && !seenAlertIdsRef.current.has(latestRareAlert.id)) {
+      seenAlertIdsRef.current.add(latestRareAlert.id);
+      if (seenAlertIdsRef.current.size > 1 && screen === 'playing') {
+        pokeAudio.play('alert_rare');
+      }
+    }
+  }, [latestRareAlert, screen]);
+
+  const showToast = useCallback((text: string) => {
+    setWorldToast(text);
+    window.setTimeout(() => {
+      setWorldToast((curr) => (curr === text ? '' : curr));
+    }, 3200);
+  }, []);
 
   const handleEnterBuilding = useCallback((id: MapBuilding['id']) => {
     pokeAudio.unlock();
@@ -199,6 +331,45 @@ export default function App() {
     pokeAudio.play('click');
     setActiveBattle({ kind: 'wild', spawn });
   }, []);
+
+  const handleCollectChest = useCallback(
+    (chest: TreasureChestSpawn) => {
+      pokeAudio.unlock();
+      pokeAudio.play('treasure');
+      setLocalChests((prev) => prev.filter((c) => c.uid !== chest.uid));
+      if (coopConnected) sendCoopWs({ type: 'coop:claim_chest', chestUid: chest.uid });
+
+      if (chest.kind === 'ticket') {
+        setSave((prev) => ({ ...prev, tickets: prev.tickets + 1, gold: prev.gold + 120 }));
+        showToast(`Mở Rương tại ${chest.zoneName}: +1 Vé Gacha & +120 Vàng!`);
+      } else if (chest.kind === 'supply') {
+        setSave((prev) => ({
+          ...prev,
+          bag: {
+            ...prev.bag,
+            greatball: (prev.bag.greatball ?? 0) + 2,
+            potion: (prev.bag.potion ?? 0) + 1,
+          },
+        }));
+        showToast(`Mở Rương tại ${chest.zoneName}: +2 Great Ball & +1 Thuốc Hồi Máu!`);
+      } else {
+        const gold = 220 + Math.floor(Math.random() * 140);
+        setSave((prev) => ({ ...prev, gold: prev.gold + gold }));
+        showToast(`Mở Rương tại ${chest.zoneName}: +${gold} Vàng!`);
+      }
+    },
+    [coopConnected, sendCoopWs, showToast]
+  );
+
+  const handleSendEmote = useCallback(
+    (text: string) => {
+      pokeAudio.unlock();
+      pokeAudio.play('emote');
+      setLocalEmote({ text, ts: Date.now() });
+      if (coopConnected) sendCoopWs({ type: 'coop:emote', text });
+    },
+    [coopConnected, sendCoopWs]
+  );
 
   const toggleMute = () => {
     pokeAudio.unlock();
@@ -253,58 +424,124 @@ export default function App() {
       <OpenWorldCanvas
         playerName={save.playerName}
         leadSpeciesId={leadSpecies.id}
-        wildSpawns={wildSpawns}
+        leadIsShiny={Boolean(leadPokemon?.isShiny)}
+        wildSpawns={activeWildSpawns}
+        chests={activeChests}
         coopMembers={coopRoom?.members ?? []}
         localPlayerId={save.playerId}
+        localEmote={localEmote}
+        compassTarget={compassTarget}
         paused={paused || Boolean(activeModal) || Boolean(activeBattle)}
         onMoveBroadcast={(x, y, dir) => {
           if (coopConnected) sendCoopWs({ type: 'coop:move', x, y, dir });
         }}
+        onZoneChange={(zone) => setCurrentZone(zone)}
         onEngageWild={handleEngageWild}
+        onCollectChest={handleCollectChest}
         onEnterBuilding={handleEnterBuilding}
       />
 
-      {/* Compact Top Perimeter HUD (Pointer-Events-None wrapper, Auto on buttons) */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border-2 border-slate-700 bg-[#0d1321]/92 px-3 py-2 shadow-lg">
-          <div>
-            <div className="font-display text-sm font-bold text-white">{leadSpecies.name}</div>
-            <div className="font-mono-num text-[11px] text-emerald-300">
-              HP {leadPokemon?.hp ?? 0}/{leadPokemon?.maxHp ?? 0} · Lv.{leadPokemon?.level ?? 1}
-            </div>
-          </div>
-          <div className="hidden h-6 w-px bg-slate-700 sm:block" />
-          <div className="font-mono-num text-xs font-bold text-amber-300">
-            {save.gold} Vàng · {save.tickets} Vé
-          </div>
-          {coopRoom && (
-            <>
-              <div className="hidden h-6 w-px bg-slate-700 sm:block" />
-              <div className="font-mono-num text-xs font-bold text-sky-300">
-                Co-op {coopRoom.code} ({coopRoom.members.length}/4)
+      {/* Compact Top Perimeter HUD */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 p-2.5 sm:p-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-xl border-2 border-slate-700 bg-[#0d1321]/92 px-3 py-2 shadow-lg">
+            <div>
+              <div className="font-display text-sm font-bold text-white">
+                {leadPokemon?.isShiny ? '★ ' : ''}{leadSpecies.name}
               </div>
-            </>
-          )}
+              <div className="font-mono-num text-[11px] text-emerald-300">
+                HP {leadPokemon?.hp ?? 0}/{leadPokemon?.maxHp ?? 0} · Lv.{leadPokemon?.level ?? 1}
+              </div>
+            </div>
+            <div className="hidden h-6 w-px bg-slate-700 sm:block" />
+            <div className="font-mono-num text-xs font-bold text-amber-300">
+              {save.gold} Vàng · {save.tickets} Vé
+            </div>
+            <div className="hidden h-6 w-px bg-slate-700 sm:block" />
+            <div data-testid="zone-banner" className="text-xs font-bold" style={{ color: currentZone.accent }}>
+              {currentZone.name}
+            </div>
+            {coopRoom && (
+              <>
+                <div className="hidden h-6 w-px bg-slate-700 sm:block" />
+                <div className="font-mono-num text-xs font-bold text-sky-300">
+                  {coopRoom.code === 'GLOBAL' ? `Chung (${coopRoom.members.length}P)` : `Co-op ${coopRoom.code} (${coopRoom.members.length}/4)`}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+              className="poke-btn min-h-[42px] rounded-xl border-2 border-slate-600 bg-[#0d1321]/92 px-3 text-xs font-bold text-slate-200 whitespace-nowrap"
+            >
+              {muted ? 'Âm: Tắt' : 'Âm: Bật'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaused((p) => !p)}
+              aria-label="Tạm dừng"
+              className="poke-btn min-h-[42px] rounded-xl border-2 border-slate-600 bg-[#0d1321]/92 px-3 text-xs font-bold text-slate-200"
+            >
+              Menu
+            </button>
+          </div>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-            className="poke-btn min-h-[42px] rounded-xl border-2 border-slate-600 bg-[#0d1321]/92 px-3 text-xs font-bold text-slate-200"
+        {/* Global Rare Pokémon Alert Broadcast Banner */}
+        {latestRareAlert && (
+          <div
+            data-testid="rare-alert-banner"
+            className="pointer-events-auto flex max-w-[calc(100%-96px)] items-center justify-between gap-2 rounded-xl border border-amber-400/80 bg-[#1a1205]/92 px-2.5 py-1.5 shadow-lg sm:max-w-md sm:px-3"
           >
-            {muted ? 'Âm: Tắt' : 'Âm: Bật'}
-          </button>
+            <div className="min-w-0 text-xs">
+              <span className="font-bold text-amber-300">★ HIẾM: {latestRareAlert.speciesName}</span>{' '}
+              <span className="text-slate-200">
+                tại <strong className="text-white">{latestRareAlert.zoneName}</strong> ({latestRareAlert.directionHint})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                walkSeqRef.current += 1;
+                setCompassTarget({
+                  x: latestRareAlert.x,
+                  y: latestRareAlert.y,
+                  label: latestRareAlert.speciesName,
+                  autoWalkSeq: walkSeqRef.current,
+                });
+                showToast(`Đang dẫn đường tới ${latestRareAlert.speciesName} ở ${latestRareAlert.zoneName}!`);
+              }}
+              className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 whitespace-nowrap"
+            >
+              Định Vị
+            </button>
+          </div>
+        )}
+
+        {worldToast && (
+          <div className="pointer-events-none self-start rounded-xl border border-emerald-400/70 bg-emerald-950/90 px-3 py-1.5 text-xs font-bold text-emerald-200 shadow-lg">
+            {worldToast}
+          </div>
+        )}
+      </div>
+
+      {/* Quick Emote Strip (Shared World Map Fun) */}
+      <div className="fixed bottom-20 right-3 z-20 flex gap-1 rounded-xl border border-slate-700/80 bg-[#0d1321]/85 p-1 sm:bottom-20 sm:right-6">
+        {['👋', '⚡', '🔥', '❤️', '🆘'].map((em) => (
           <button
+            key={em}
             type="button"
-            onClick={() => setPaused((p) => !p)}
-            aria-label="Tạm dừng"
-            className="poke-btn min-h-[42px] rounded-xl border-2 border-slate-600 bg-[#0d1321]/92 px-3 text-xs font-bold text-slate-200"
+            onClick={() => handleSendEmote(em)}
+            aria-label={`Biểu cảm ${em}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800/80 text-sm hover:bg-slate-700"
           >
-            Menu
+            {em}
           </button>
-        </div>
+        ))}
       </div>
 
       {/* Bottom Mobile-First Quick Action Dock (Thumb Ergonomic Bar) */}
@@ -355,6 +592,12 @@ export default function App() {
           config={activeBattle}
           save={save}
           onUpdateSave={(updater) => setSave((prev) => updater(prev))}
+          onWildResolved={(spawnUid) => {
+            setLocalWildSpawns((prev) => prev.filter((s) => s.uid !== spawnUid));
+            setLocalRareAlerts((prev) => prev.filter((a) => a.spawnUid !== spawnUid));
+            if (compassTarget) setCompassTarget(null);
+            if (coopConnected) sendCoopWs({ type: 'coop:claim_spawn', spawnUid });
+          }}
           onClose={() => setActiveBattle(null)}
           onGoNurseHouse={() => setActiveModal('nurse')}
         />
@@ -372,13 +615,9 @@ export default function App() {
         <ShopModal
           save={save}
           onBuyItem={(itemId, qty) => {
-            let outcome = { ok: false, message: '' };
-            setSave((prev) => {
-              const r = buyShopItem(prev, itemId, qty);
-              outcome = { ok: r.ok, message: r.message };
-              return r.nextSave;
-            });
-            return outcome;
+            const r = buyShopItem(save, itemId, qty);
+            if (r.ok) setSave(r.nextSave);
+            return { ok: r.ok, message: r.message };
           }}
           onClose={() => setActiveModal(null)}
         />
@@ -388,20 +627,14 @@ export default function App() {
         <GachaQuestModal
           save={save}
           onSummon={(count) => {
-            let res: ReturnType<typeof performGachaSummon> | null = null;
-            setSave((prev) => {
-              res = performGachaSummon(prev, count);
-              return res.nextSave;
-            });
-            return res ?? { ok: false, pulls: [], message: 'Lỗi triệu hồi' };
+            const res = performGachaSummon(save, count);
+            if (res.ok) setSave(res.nextSave);
+            return res;
           }}
           onClaimQuest={(qid) => {
-            let res: ReturnType<typeof claimQuestReward> | null = null;
-            setSave((prev) => {
-              res = claimQuestReward(prev, qid);
-              return res.nextSave;
-            });
-            return res ?? { ok: false, message: 'Lỗi nhận thưởng' };
+            const res = claimQuestReward(save, qid);
+            if (res.ok) setSave(res.nextSave);
+            return res;
           }}
           onClose={() => setActiveModal(null)}
         />
@@ -412,22 +645,14 @@ export default function App() {
           save={save}
           onToggleParty={(uid) => setSave((prev) => togglePartyMember(prev, uid))}
           onLevelUp={(uid, useCandy) => {
-            let res = { ok: false, message: '' };
-            setSave((prev) => {
-              const r = levelUpPokemon(prev, uid, useCandy);
-              res = { ok: r.ok, message: r.message };
-              return r.nextSave;
-            });
-            return res;
+            const r = levelUpPokemon(save, uid, useCandy);
+            if (r.ok) setSave(r.nextSave);
+            return { ok: r.ok, message: r.message };
           }}
           onEvolve={(uid) => {
-            let res = { ok: false, message: '' };
-            setSave((prev) => {
-              const r = evolvePokemon(prev, uid);
-              res = { ok: r.ok, message: r.message };
-              return r.nextSave;
-            });
-            return res;
+            const r = evolvePokemon(save, uid);
+            if (r.ok) setSave(r.nextSave);
+            return { ok: r.ok, message: r.message };
           }}
           onClose={() => setActiveModal(null)}
         />
@@ -476,7 +701,7 @@ export default function App() {
           <div className="poke-panel w-full max-w-sm rounded-2xl p-5 text-center">
             <h2 className="font-display text-2xl font-bold text-amber-300">Tạm Dừng</h2>
             <p className="mt-1 text-xs text-slate-300">
-              Tiến trình đã được lưu tự động trên thiết bị của bạn.
+              Khu vực hiện tại: <strong className="text-white">{currentZone.name}</strong> · Tiến trình tự động lưu.
             </p>
             <div className="mt-5 flex flex-col gap-2.5">
               <button
