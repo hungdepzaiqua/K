@@ -1,6 +1,5 @@
 {
-  "name": "PokéWorld Pixel — Thế Giới Mở Co-op",
-  "description": "Game Pokémon thế giới mở đồ họa pixel cho Android Mobile & Web: co-op 1-4 người, gacha bằng vé nhiệm vụ, solo bắt Pokémon, Nhà Y Tá Joy, Shop Thuốc & Đá Hồi Sinh, Ải & Săn Boss Farm Tiền.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
+  "name": "Bếp Quê Mùa Vụ",
+  "description": "Game 2D Nông trại & Mở quán ăn (Farm-to-Table Tycoon) phong cách pixel art tối ưu màn hình dọc di động: trồng trọt, chăn nuôi, nấu 18 món ăn, phục vụ khách và nâng cấp quán ăn.",
+  "requestFramePermissions": []
 }

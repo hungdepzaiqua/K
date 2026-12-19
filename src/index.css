@@ -2,25 +2,25 @@
 
 @layer base {
   :root {
-    --font-display: 'Chakra Petch', system-ui, sans-serif;
-    --font-body: 'Be Vietnam Pro', system-ui, sans-serif;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
   }
 
   html,
   body,
   #root {
+    width: 100%;
     height: 100%;
-    height: 100dvh;
     margin: 0;
     padding: 0;
-    background-color: #0d1321;
-    color: #f8fafc;
-    font-family: var(--font-body);
     overflow: hidden;
     overscroll-behavior: none;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none;
+    touch-action: manipulation;
+    background-color: #1b1411;
+    color: #f4e6ca;
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
   }
 }
 
@@ -28,46 +28,36 @@
   font-family: var(--font-display);
 }
 
-.font-mono-num {
+.font-pixel {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
-.pixelated {
+.pixel-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
-/* Crisp pixel-framed game panel (no backdrop-blur over active canvas) */
-.poke-panel {
-  background: #131c31;
-  border: 2px solid #334155;
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.08),
-    0 12px 28px rgba(0, 0, 0, 0.65);
+.dream-hud-plate {
+  background: rgba(16, 12, 28, 0.88);
+  border: 1px solid rgba(124, 106, 184, 0.45);
+  box-shadow: 0 6px 20px rgba(4, 3, 10, 0.65);
 }
 
-.poke-btn {
-  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), filter 0.12s ease;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28), inset 0 2px 0 rgba(255, 255, 255, 0.22);
-}
-
-.poke-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.poke-btn:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.35);
-}
-
-.poke-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.dream-touch-btn {
+  background: rgba(24, 18, 42, 0.85);
+  border: 1px solid rgba(159, 245, 230, 0.45);
+  color: #eae2ff;
+  box-shadow: 0 3px 0 rgba(9, 7, 18, 0.9);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .poke-btn {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

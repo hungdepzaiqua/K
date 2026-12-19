@@ -1,730 +1,871 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { pokeAudio } from './poke/audio';
-import { WORLD_ZONES, getSpecies } from './poke/pokemonData';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import {
+  loadAllTycoonAssets,
+  type CropKind,
+  type DishSpriteId,
+  type TycoonAssets,
+} from './game/assets/assetLoader';
+import { soundEngine, type SfxId } from './game/audio/soundEngine';
+import type { RecipeDef, UpgradeId } from './game/tycoonData';
+import { renderTycoonFrame, FxParticlePool, type FxParticle } from './game/tycoonRenderer';
+import {
+  STATIONS,
+  advanceToNextDay,
   buyShopItem,
-  chooseStarterPokemon,
-  claimQuestReward,
-  createInitialSave,
-  evolvePokemon,
-  getActivePartyPokemon,
-  healPartyAtNurseJoy,
-  levelUpPokemon,
-  performGachaSummon,
-  togglePartyMember,
-} from './poke/rules';
-import type {
-  CoopRoomState,
-  ItemId,
-  MapBuilding,
-  PlayerSave,
-  RareSpawnAlert,
-  TreasureChestSpawn,
-  WildSpawn,
-  ZoneDef,
-} from './poke/types';
+  collectProducerStation,
+  createInitialGameState,
+  deliverSurplusCrop,
+  detectContextAction,
+  evaluateSkyAndLighting,
+  getActiveOrderTickets,
+  performPlotAction,
+  pickupDirtyPlates,
+  serveCustomerAtTable,
+  startCookingDish,
+  stepPlayerMovement,
+  stepTycoonSimulation,
+  washCarriedPlates,
+  type ContextAction,
+  type GameEvent,
+  type TycoonGameState,
+} from './game/tycoonRules';
 import {
-  buildRareSpawnAlert,
-  createInitialWildSpawns,
-  generateRandomWildSpawn,
-  generateTreasureChest,
-  isRareBroadcastCandidate,
-  pruneExpiredWildSpawns,
-} from './poke/worldMap';
-import { BattleModal, type SoloBattleConfig } from './components/poke/BattleModal';
-import { GachaQuestModal } from './components/poke/GachaQuestModal';
-import { NurseHouseModal } from './components/poke/NurseHouseModal';
-import { OpenWorldCanvas } from './components/poke/OpenWorldCanvas';
-import { PartyPokedexModal } from './components/poke/PartyPokedexModal';
-import { ShopModal } from './components/poke/ShopModal';
-import { StageBossCoopModal } from './components/poke/StageBossCoopModal';
-import { StarterModal } from './components/poke/StarterModal';
-import { TitleScreen } from './components/poke/TitleScreen';
+  applySavedTycoon,
+  loadSavedTycoon,
+  saveTycoonProgress,
+} from './game/tycoonStorage';
+import { CookingModal } from './game/ui/CookingModal';
+import { DaySummaryModal } from './game/ui/DaySummaryModal';
+import { SeedPickerModal } from './game/ui/SeedPickerModal';
+import { SettingsModal } from './game/ui/SettingsModal';
+import { ShopModal } from './game/ui/ShopModal';
+import { TitleScreen } from './game/ui/TitleScreen';
+import { TycoonHud } from './game/ui/TycoonHud';
 
-const STORAGE_KEY = 'poke_pixel_world_save_v1';
+type ScreenMode = 'title' | 'playing';
+type ActiveModal = 'none' | 'cook' | 'seed' | 'shop' | 'settings';
 
-function loadSave(): PlayerSave {
-  if (typeof window === 'undefined') return createInitialSave();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PlayerSave>;
-      if (parsed && typeof parsed.gold === 'number' && Array.isArray(parsed.collection)) {
-        const fresh = createInitialSave();
-        return {
-          ...fresh,
-          ...parsed,
-          bag: { ...fresh.bag, ...(parsed.bag ?? {}) },
-          stats: { ...fresh.stats, ...(parsed.stats ?? {}) },
-        };
-      }
+export function App() {
+  const [assets, setAssets] = useState<TycoonAssets | null>(null);
+  const [loadProgress, setLoadProgress] = useState({ loaded: 0, total: 15 });
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [screen, setScreen] = useState<ScreenMode>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') return 'playing';
     }
-  } catch {
-    // ignore corrupt save
-  }
-  return createInitialSave();
-}
-
-export default function App() {
-  const [save, setSave] = useState<PlayerSave>(() => loadSave());
-  const [autostart] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('autostart') === '1';
+    return 'title';
   });
-
-  const [screen, setScreen] = useState<'title' | 'playing'>(() =>
-    autostart ? 'playing' : 'title'
-  );
+  const [modal, setModal] = useState<ActiveModal>('none');
+  const [seedPlotId, setSeedPlotId] = useState<string | null>(null);
+  const [hasSave, setHasSave] = useState(() => Boolean(loadSavedTycoon()));
   const [muted, setMuted] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [, setHudRevision] = useState(0);
 
-  const [localWildSpawns, setLocalWildSpawns] = useState<WildSpawn[]>(() => createInitialWildSpawns());
-  const [localChests, setLocalChests] = useState<TreasureChestSpawn[]>(() => [
-    generateTreasureChest(Date.now(), 1),
-    generateTreasureChest(Date.now(), 2),
-  ]);
-  const [localRareAlerts, setLocalRareAlerts] = useState<RareSpawnAlert[]>(() => {
-    const now = Date.now();
-    return createInitialWildSpawns(now)
-      .filter((w) => isRareBroadcastCandidate(w))
-      .map((w) => buildRareSpawnAlert(w, now))
-      .slice(0, 3);
-  });
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const viewSizeRef = useRef({ width: 960, height: 640 });
 
-  const [currentZone, setCurrentZone] = useState<ZoneDef>(WORLD_ZONES.town);
-  const [compassTarget, setCompassTarget] = useState<{
-    x: number;
-    y: number;
-    label: string;
-    autoWalkSeq?: number;
-  } | null>(null);
-  const [localEmote, setLocalEmote] = useState<{ text: string; ts: number } | null>(null);
-  const [worldToast, setWorldToast] = useState<string>('');
+  const assetsRef = useRef<TycoonAssets | null>(null);
+  const stateRef = useRef<TycoonGameState>(createInitialGameState());
+  const cameraRef = useRef({ x: stateRef.current.player.x, y: stateRef.current.player.y });
+  const fxPoolRef = useRef<FxParticlePool>(new FxParticlePool(96));
+  const clockRef = useRef(0);
 
-  const [activeBattle, setActiveBattle] = useState<SoloBattleConfig | null>(null);
-  const [activeModal, setActiveModal] = useState<
-    null | 'nurse' | 'shop' | 'gacha' | 'party' | 'stages' | 'bosses' | 'coop' | 'arena'
-  >(null);
+  const screenRef = useRef<ScreenMode>(screen);
+  const modalRef = useRef<ActiveModal>(modal);
+  const toastTimerRef = useRef<number | null>(null);
+  const keysHeldRef = useRef<Set<string>>(new Set());
+  const touchHeldRef = useRef({ joyX: 0, joyY: 0, sprint: false });
 
-  // Real-time WebSocket Shared World & Co-op state
-  const coopWsRef = useRef<WebSocket | null>(null);
-  const [coopRoom, setCoopRoom] = useState<CoopRoomState | null>(null);
-  const [coopConnected, setCoopConnected] = useState(false);
-  const seenAlertIdsRef = useRef<Set<string>>(new Set());
-  const localSeqRef = useRef(200);
-  const walkSeqRef = useRef(0);
+  const syncHud = useCallback(() => {
+    setHudRevision((v) => v + 1);
+  }, []);
 
-  // Sync BGM mood with game state
-  useEffect(() => {
-    if (screen === 'title') {
-      pokeAudio.setBgmMood('title');
-    } else if (activeBattle || coopRoom?.status === 'battle') {
-      pokeAudio.setBgmMood('battle');
-    } else if (activeModal === 'nurse') {
-      pokeAudio.setBgmMood('nurse');
-    } else {
-      pokeAudio.setBgmMood('explore');
+  const showToast = useCallback((msg: string) => {
+    if (!msg) return;
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
     }
-  }, [screen, activeBattle, activeModal, coopRoom?.status]);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+    }, 2400);
+  }, []);
 
-  // Handle ?autostart=1 starter auto-pick so automated checks land straight in playable open world
-  useEffect(() => {
-    if (autostart && !save.starterChosen) {
-      setSave((prev) => chooseStarterPokemon(prev, 'pikachu'));
-    }
-  }, [autostart, save.starterChosen]);
+  const dispatchEvents = useCallback(
+    (events: GameEvent[]) => {
+      const st = stateRef.current;
+      for (const ev of events) {
+        if (ev.type === 'sfx') {
+          soundEngine.playSfx(ev.id as SfxId);
+        } else if (ev.type === 'fx') {
+          fxPoolRef.current.spawnBurst(
+            ev.id as FxParticle['kind'],
+            ev.x ?? st.player.x,
+            ev.y ?? st.player.y,
+            6
+          );
+        } else if (ev.type === 'toast' && ev.text) {
+          showToast(ev.text);
+        }
+      }
+    },
+    [showToast]
+  );
 
-  // Persist save
+  // Đồng bộ trạng thái DOM cho accessibility & kiểm thử tự động
+  const state = stateRef.current;
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
-    } catch {
-      // ignore
-    }
-  }, [save]);
+    screenRef.current = screen;
+    modalRef.current = modal;
 
-  // Mirror state machine to document.body.dataset.state
-  useEffect(() => {
     if (screen === 'title') {
       document.body.dataset.state = 'title';
-    } else if (paused) {
+    } else if (stateRef.current.dayEnded) {
+      document.body.dataset.state = 'gameover';
+    } else if (modal === 'settings') {
       document.body.dataset.state = 'paused';
     } else {
       document.body.dataset.state = 'playing';
     }
-  }, [screen, paused]);
+  }, [screen, modal, state.dayEnded]);
 
-  // Esc / P pause shortcut
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (screen !== 'playing') return;
-      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-        if (activeModal || activeBattle) return;
-        setPaused((prev) => !prev);
-      }
+    const sky = evaluateSkyAndLighting(state.timeMinutes, state.weather);
+    document.body.dataset.phase = sky.phase;
+    document.body.dataset.weather = state.weather;
+    document.body.dataset.day = String(state.day);
+  }, [state.timeMinutes, state.weather, state.day]);
+
+  // Nạp và tách nền toàn bộ sprite sheets
+  useEffect(() => {
+    let cancelled = false;
+    loadAllTycoonAssets((loaded, total) => {
+      if (!cancelled) setLoadProgress({ loaded, total });
+    })
+      .then((loadedAssets) => {
+        if (cancelled) return;
+        assetsRef.current = loadedAssets;
+        setAssets(loadedAssets);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : 'Lỗi tải tài nguyên game');
+        }
+      });
+
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [screen, activeModal, activeBattle]);
+  }, []);
+
+  // Tự động co giãn Canvas theo khung nhìn thực tế (Portrait Mobile & Desktop)
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    const updateSize = () => {
+      const rect = container.getBoundingClientRect();
+      const w = Math.max(320, Math.round(rect.width));
+      const h = Math.max(320, Math.round(rect.height));
+      viewSizeRef.current = { width: w, height: h };
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+    };
+
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, []);
+
+  // Nhạc nền và âm thanh môi trường theo màn hình
+  useEffect(() => {
+    if (screen === 'playing') {
+      soundEngine.startBgm();
+      soundEngine.setRainAmbience(stateRef.current.weather === 'rain');
+    } else {
+      soundEngine.stopBgm();
+    }
+  }, [screen]);
 
   useEffect(() => {
     return () => {
-      coopWsRef.current?.close();
+      soundEngine.stopBgm();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, []);
 
-  const joinCoopRoom = useCallback(
-    (code: string) => {
-      coopWsRef.current?.close();
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws/poke-coop`);
-      coopWsRef.current = ws;
-      const party = getActivePartyPokemon(save);
-      ws.onopen = () => {
-        setCoopConnected(true);
-        ws.send(
-          JSON.stringify({
-            type: 'coop:join',
-            code,
-            playerId: save.playerId,
-            name: save.playerName,
-            avatarSpecies: party[0]?.speciesId ?? 'pikachu',
-            squad: party,
-          })
-        );
-      };
-      ws.onmessage = (ev) => {
-        try {
-          const data = JSON.parse(ev.data) as { type: string; state?: CoopRoomState };
-          if (data.type === 'coop:state' && data.state) {
-            setCoopRoom(data.state);
-          }
-        } catch {
-          // ignore
-        }
-      };
-      ws.onclose = () => {
-        setCoopConnected(false);
-        setCoopRoom(null);
-      };
-    },
-    [save]
-  );
-
-  // Auto-join Shared Global Open World when entering gameplay
-  const autoJoinedRef = useRef(false);
-  useEffect(() => {
-    if (screen === 'playing' && save.starterChosen && !autoJoinedRef.current) {
-      autoJoinedRef.current = true;
-      joinCoopRoom('GLOBAL');
-    }
-  }, [screen, save.starterChosen, joinCoopRoom]);
-
-  const leaveCoopRoom = useCallback(() => {
-    coopWsRef.current?.send(JSON.stringify({ type: 'coop:leave' }));
-    coopWsRef.current?.close();
-    coopWsRef.current = null;
-    setCoopConnected(false);
-    setCoopRoom(null);
-    // Rejoin GLOBAL shared map after leaving custom Co-op room
-    setTimeout(() => joinCoopRoom('GLOBAL'), 250);
-  }, [joinCoopRoom]);
-
-  const sendCoopWs = useCallback((payload: Record<string, unknown>) => {
-    if (coopWsRef.current?.readyState === WebSocket.OPEN) {
-      coopWsRef.current.send(JSON.stringify(payload));
-    }
+  const persistNow = useCallback(() => {
+    const ok = saveTycoonProgress(stateRef.current);
+    if (ok) setHasSave(true);
+    return ok;
   }, []);
 
-  // Sync updated party to shared world / co-op room if connected
-  useEffect(() => {
-    if (coopConnected) {
-      const party = getActivePartyPokemon(save);
-      sendCoopWs({
-        type: 'coop:update_squad',
-        squad: party,
-        avatarSpecies: party[0]?.speciesId ?? 'pikachu',
-      });
+  const startFreshGame = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSfx('ui_click');
+    soundEngine.startBgm();
+
+    const fresh = createInitialGameState();
+    stateRef.current = fresh;
+    cameraRef.current = { x: fresh.player.x, y: fresh.player.y };
+    keysHeldRef.current.clear();
+    touchHeldRef.current = { joyX: 0, joyY: 0, sprint: false };
+    soundEngine.setRainAmbience(false);
+
+    setSeedPlotId(null);
+    setModal('none');
+    setToastMsg(null);
+    setScreen('playing');
+    syncHud();
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
     }
-  }, [coopConnected, save.collection, save.partyUids, sendCoopWs, save]);
+    canvasRef.current?.focus();
+  }, [syncHud]);
 
-  // Offline/solo fallback dynamic spawner + auto-despawn loop when WS not connected
-  useEffect(() => {
-    if (screen !== 'playing' || !save.starterChosen || coopConnected) return;
-    const timer = window.setInterval(() => {
-      const now = Date.now();
-      setLocalWildSpawns((prev) => {
-        const pruned = pruneExpiredWildSpawns(prev, now);
-        if (pruned.length < 16) {
-          const rareCount = pruned.filter((w) => isRareBroadcastCandidate(w)).length;
-          const nextSpawn = generateRandomWildSpawn(now, ++localSeqRef.current, {
-            forceRare: rareCount < 2 && Math.random() < 0.35,
-          });
-          if (isRareBroadcastCandidate(nextSpawn)) {
-            const alert = buildRareSpawnAlert(nextSpawn, now);
-            setLocalRareAlerts((prevA) => [...prevA.filter((a) => a.expiresAt > now), alert].slice(-4));
-          }
-          return [...pruned, nextSpawn];
-        }
-        return pruned;
-      });
-
-      setLocalChests((prev) => {
-        const pruned = prev.filter((c) => c.expiresAt > now);
-        if (pruned.length < 4 && Math.random() < 0.5) {
-          return [...pruned, generateTreasureChest(now, ++localSeqRef.current)];
-        }
-        return pruned;
-      });
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [screen, save.starterChosen, coopConnected]);
-
-  const activeWildSpawns = useMemo(
-    () => (coopRoom?.wildSpawns && coopRoom.wildSpawns.length > 0 ? coopRoom.wildSpawns : localWildSpawns),
-    [coopRoom?.wildSpawns, localWildSpawns]
-  );
-
-  const activeChests = useMemo(
-    () => (coopRoom?.chests ? coopRoom.chests : localChests),
-    [coopRoom?.chests, localChests]
-  );
-
-  const activeRareAlerts = useMemo(() => {
-    const raw = coopRoom?.rareAlerts ?? localRareAlerts;
-    const now = Date.now();
-    return raw.filter((a) => a.expiresAt > now);
-  }, [coopRoom?.rareAlerts, localRareAlerts]);
-
-  const latestRareAlert = activeRareAlerts[activeRareAlerts.length - 1] ?? null;
-
-  // Play herald chime when a brand new rare alert appears
-  useEffect(() => {
-    if (latestRareAlert && !seenAlertIdsRef.current.has(latestRareAlert.id)) {
-      seenAlertIdsRef.current.add(latestRareAlert.id);
-      if (seenAlertIdsRef.current.size > 1 && screen === 'playing') {
-        pokeAudio.play('alert_rare');
-      }
+  const handleContinueGame = useCallback(() => {
+    const saved = loadSavedTycoon();
+    if (!saved) {
+      startFreshGame();
+      return;
     }
-  }, [latestRareAlert, screen]);
 
-  const showToast = useCallback((text: string) => {
-    setWorldToast(text);
-    window.setTimeout(() => {
-      setWorldToast((curr) => (curr === text ? '' : curr));
-    }, 3200);
-  }, []);
+    soundEngine.unlock();
+    soundEngine.playSfx('ui_click');
+    soundEngine.startBgm();
 
-  const handleEnterBuilding = useCallback((id: MapBuilding['id']) => {
-    pokeAudio.unlock();
-    pokeAudio.play('click');
-    if (id === 'nurse_house') setActiveModal('nurse');
-    else if (id === 'shop') setActiveModal('shop');
-    else if (id === 'gacha_shrine') setActiveModal('gacha');
-    else if (id === 'stage_gate') setActiveModal('stages');
-    else if (id === 'boss_lair') setActiveModal('bosses');
-    else if (id === 'arena') setActiveModal('arena');
-  }, []);
+    const loaded = createInitialGameState();
+    applySavedTycoon(loaded, saved);
+    stateRef.current = loaded;
+    cameraRef.current = { x: loaded.player.x, y: loaded.player.y };
+    keysHeldRef.current.clear();
+    touchHeldRef.current = { joyX: 0, joyY: 0, sprint: false };
+    soundEngine.setRainAmbience(loaded.weather === 'rain');
 
-  const handleEngageWild = useCallback((spawn: WildSpawn) => {
-    pokeAudio.unlock();
-    pokeAudio.play('click');
-    setActiveBattle({ kind: 'wild', spawn });
-  }, []);
+    setSeedPlotId(null);
+    setModal('none');
+    setToastMsg(null);
+    setScreen('playing');
+    syncHud();
 
-  const handleCollectChest = useCallback(
-    (chest: TreasureChestSpawn) => {
-      pokeAudio.unlock();
-      pokeAudio.play('treasure');
-      setLocalChests((prev) => prev.filter((c) => c.uid !== chest.uid));
-      if (coopConnected) sendCoopWs({ type: 'coop:claim_chest', chestUid: chest.uid });
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    canvasRef.current?.focus();
+  }, [startFreshGame, syncHud]);
 
-      if (chest.kind === 'ticket') {
-        setSave((prev) => ({ ...prev, tickets: prev.tickets + 1, gold: prev.gold + 120 }));
-        showToast(`Mở Rương tại ${chest.zoneName}: +1 Vé Gacha & +120 Vàng!`);
-      } else if (chest.kind === 'supply') {
-        setSave((prev) => ({
-          ...prev,
-          bag: {
-            ...prev.bag,
-            greatball: (prev.bag.greatball ?? 0) + 2,
-            potion: (prev.bag.potion ?? 0) + 1,
-          },
-        }));
-        showToast(`Mở Rương tại ${chest.zoneName}: +2 Great Ball & +1 Thuốc Hồi Máu!`);
-      } else {
-        const gold = 220 + Math.floor(Math.random() * 140);
-        setSave((prev) => ({ ...prev, gold: prev.gold + gold }));
-        showToast(`Mở Rương tại ${chest.zoneName}: +${gold} Vàng!`);
-      }
-    },
-    [coopConnected, sendCoopWs, showToast]
-  );
-
-  const handleSendEmote = useCallback(
-    (text: string) => {
-      pokeAudio.unlock();
-      pokeAudio.play('emote');
-      setLocalEmote({ text, ts: Date.now() });
-      if (coopConnected) sendCoopWs({ type: 'coop:emote', text });
-    },
-    [coopConnected, sendCoopWs]
-  );
-
-  const toggleMute = () => {
-    pokeAudio.unlock();
+  const handleToggleAudio = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSfx('ui_click');
     setMuted((prev) => {
       const next = !prev;
-      pokeAudio.setMuted(next);
+      soundEngine.setMuted(next);
       return next;
     });
-  };
+  }, []);
 
-  if (screen === 'title') {
-    return (
-      <TitleScreen
-        hasSave={save.starterChosen}
-        onStart={() => {
-          pokeAudio.unlock();
-          pokeAudio.play('click');
-          setScreen('playing');
-        }}
-        onResetSave={() => {
-          const fresh = createInitialSave();
-          setSave(fresh);
-          setScreen('playing');
-        }}
-        muted={muted}
-        onToggleMute={toggleMute}
-      />
+  const handleToggleWeather = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playSfx('ui_click');
+    const st = stateRef.current;
+    st.weather = st.weather === 'sunny' ? 'rain' : 'sunny';
+    st.weatherTimer = st.weather === 'rain' ? 24 : 40;
+    soundEngine.setRainAmbience(st.weather === 'rain' && screenRef.current === 'playing');
+    showToast(
+      st.weather === 'rain'
+        ? 'Thời tiết: Mưa phùn nhẹ (tự động tưới cây)!'
+        : 'Thời tiết: Trời nắng ấm áp!'
     );
-  }
+    syncHud();
+  }, [showToast, syncHud]);
 
-  if (!save.starterChosen) {
-    return (
-      <div className="relative h-full w-full overflow-hidden bg-[#0d1321] text-slate-50">
-        <StarterModal
-          onSelectStarter={(starterId) => {
-            pokeAudio.unlock();
-            pokeAudio.play('catch_win');
-            setSave((prev) => chooseStarterPokemon(prev, starterId));
-          }}
-        />
-      </div>
-    );
-  }
+  const handlePrimaryAction = useCallback(() => {
+    if (screenRef.current !== 'playing') return;
+    const st = stateRef.current;
+    if (st.dayEnded || modalRef.current !== 'none') return;
 
-  const party = getActivePartyPokemon(save);
-  const leadPokemon = party[0];
-  const leadSpecies = leadPokemon ? getSpecies(leadPokemon.speciesId) : getSpecies('pikachu');
+    const action = detectContextAction(st);
+    if (!action) return;
+
+    soundEngine.unlock();
+
+    switch (action.kind) {
+      case 'till': {
+        if (!action.targetId) return;
+        const res = performPlotAction(st, action.targetId, 'till');
+        dispatchEvents(res.events);
+        break;
+      }
+      case 'plant': {
+        if (!action.targetId) return;
+        soundEngine.playSfx('ui_click');
+        setSeedPlotId(action.targetId);
+        setModal('seed');
+        break;
+      }
+      case 'water': {
+        if (!action.targetId) return;
+        const plot = st.plots.find((p) => p.id === action.targetId);
+        if (!plot) return;
+        const mode = plot.state === 'dry' ? 'water' : 'fertilize';
+        const res = performPlotAction(st, action.targetId, mode);
+        dispatchEvents(res.events);
+        break;
+      }
+      case 'harvest': {
+        if (!action.targetId) return;
+        const res = performPlotAction(st, action.targetId, 'harvest');
+        dispatchEvents(res.events);
+        if (res.ok) persistNow();
+        break;
+      }
+      case 'collect_producer': {
+        if (!action.targetId) return;
+        const res = collectProducerStation(st, action.targetId);
+        dispatchEvents(res.events);
+        if (res.ok) persistNow();
+        break;
+      }
+      case 'cook': {
+        soundEngine.playSfx('ui_click');
+        setModal('cook');
+        break;
+      }
+      case 'serve': {
+        if (!action.targetId) return;
+        const res = serveCustomerAtTable(st, action.targetId);
+        dispatchEvents(res.events);
+        if (res.ok) persistNow();
+        break;
+      }
+      case 'pickup_plate': {
+        if (!action.targetId) return;
+        const res = pickupDirtyPlates(st, action.targetId);
+        dispatchEvents(res.events);
+        break;
+      }
+      case 'wash': {
+        const res = washCarriedPlates(st);
+        dispatchEvents(res.events);
+        if (res.ok) persistNow();
+        break;
+      }
+      case 'deliver_crate': {
+        const res = deliverSurplusCrop(st);
+        dispatchEvents(res.events);
+        if (res.ok) persistNow();
+        break;
+      }
+      case 'compost': {
+        if ((st.inventory.wheat ?? 0) > 0) {
+          st.inventory.wheat -= 1;
+          st.inventory.fertilizer = (st.inventory.fertilizer ?? 0) + 1;
+          soundEngine.playSfx('harvest_pop');
+          fxPoolRef.current.spawnBurst('sparkle', STATIONS.compostBin.x, STATIONS.compostBin.y - 24, 5);
+          showToast('Đã ủ 1 Lúa mì thành +1 Bao phân bón!');
+          persistNow();
+        } else {
+          showToast('Cần ít nhất 1 Lúa mì trong kho để ủ phân bón!');
+        }
+        break;
+      }
+      case 'pet': {
+        soundEngine.playSfx('ui_click');
+        fxPoolRef.current.spawnBurst('heart', STATIONS.catCushion.x, STATIONS.catCushion.y - 24, 5);
+        showToast('Meo meo~ Bé mèo đang rất vui!');
+        break;
+      }
+    }
+
+    syncHud();
+  }, [dispatchEvents, persistNow, showToast, syncHud]);
+
+  const handleSelectSeed = useCallback(
+    (crop: CropKind) => {
+      if (!seedPlotId) return;
+      const st = stateRef.current;
+      st.selectedSeed = crop;
+      const res = performPlotAction(st, seedPlotId, 'plant', crop);
+      dispatchEvents(res.events);
+      if (res.ok) {
+        setModal('none');
+        setSeedPlotId(null);
+        persistNow();
+      }
+      syncHud();
+    },
+    [dispatchEvents, persistNow, seedPlotId, syncHud]
+  );
+
+  const handleQuickBuySeed = useCallback(
+    (crop: CropKind) => {
+      const res = buyShopItem(stateRef.current, { kind: 'seed', crop, qty: 1 });
+      dispatchEvents(res.events);
+      if (res.ok) persistNow();
+      syncHud();
+    },
+    [dispatchEvents, persistNow, syncHud]
+  );
+
+  const handleCookDish = useCallback(
+    (recipe: RecipeDef) => {
+      const res = startCookingDish(stateRef.current, recipe.id);
+      dispatchEvents(res.events);
+      if (res.ok) {
+        setModal('none');
+      }
+      syncHud();
+    },
+    [dispatchEvents, syncHud]
+  );
+
+  const handleBuySeed = useCallback(
+    (crop: CropKind, qty: number) => {
+      const res = buyShopItem(stateRef.current, { kind: 'seed', crop, qty });
+      dispatchEvents(res.events);
+      if (res.ok) persistNow();
+      syncHud();
+    },
+    [dispatchEvents, persistNow, syncHud]
+  );
+
+  const handleBuyFertilizer = useCallback(
+    (qty: number) => {
+      const res = buyShopItem(stateRef.current, { kind: 'fertilizer', qty });
+      dispatchEvents(res.events);
+      if (res.ok) persistNow();
+      syncHud();
+    },
+    [dispatchEvents, persistNow, syncHud]
+  );
+
+  const handleUnlockRecipe = useCallback(
+    (recipeId: DishSpriteId) => {
+      const res = buyShopItem(stateRef.current, { kind: 'recipe', recipeId });
+      dispatchEvents(res.events);
+      if (res.ok) persistNow();
+      syncHud();
+    },
+    [dispatchEvents, persistNow, syncHud]
+  );
+
+  const handleBuyUpgrade = useCallback(
+    (upgradeId: UpgradeId) => {
+      const res = buyShopItem(stateRef.current, { kind: 'upgrade', upgradeId });
+      dispatchEvents(res.events);
+      if (res.ok) persistNow();
+      syncHud();
+    },
+    [dispatchEvents, persistNow, syncHud]
+  );
+
+  const handleEndDayNow = useCallback(() => {
+    const st = stateRef.current;
+    st.dayEnded = true;
+    setModal('none');
+    soundEngine.playSfx('quest_chime');
+    persistNow();
+    syncHud();
+  }, [persistNow, syncHud]);
+
+  const handleNextDay = useCallback(() => {
+    soundEngine.playSfx('ui_click');
+    advanceToNextDay(stateRef.current);
+    persistNow();
+    syncHud();
+    canvasRef.current?.focus();
+  }, [persistNow, syncHud]);
+
+  const handleJoystickMove = useCallback((jx: number, jy: number) => {
+    touchHeldRef.current.joyX = jx;
+    touchHeldRef.current.joyY = jy;
+  }, []);
+
+  const handleTouchSprint = useCallback((pressed: boolean) => {
+    touchHeldRef.current.sprint = pressed;
+  }, []);
+
+  // Bàn phím & dọn input khi mất focus
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (screenRef.current === 'title') {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          startFreshGame();
+        }
+        return;
+      }
+
+      if (e.code === 'KeyM') {
+        e.preventDefault();
+        handleToggleAudio();
+        return;
+      }
+
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        e.preventDefault();
+        if (stateRef.current.dayEnded) return;
+        if (modalRef.current !== 'none') {
+          soundEngine.playSfx('ui_click');
+          setModal('none');
+          setSeedPlotId(null);
+        } else {
+          soundEngine.playSfx('ui_click');
+          setModal('settings');
+        }
+        return;
+      }
+
+      if (screenRef.current !== 'playing' || stateRef.current.dayEnded) return;
+      if (modalRef.current !== 'none') return;
+
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') {
+        e.preventDefault();
+        handlePrimaryAction();
+        return;
+      }
+
+      if (
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight'
+      ) {
+        e.preventDefault();
+      }
+
+      keysHeldRef.current.add(e.code);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysHeldRef.current.delete(e.code);
+    };
+
+    const clearInputs = () => {
+      keysHeldRef.current.clear();
+      touchHeldRef.current = { joyX: 0, joyY: 0, sprint: false };
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearInputs);
+    document.addEventListener('visibilitychange', clearInputs);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearInputs);
+      document.removeEventListener('visibilitychange', clearInputs);
+    };
+  }, [handlePrimaryAction, handleToggleAudio, startFreshGame]);
+
+  // Vòng lặp game 60 FPS ổn định (dt <= 0.05)
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    let hudAccumulator = 0;
+    let lastDayEnded = stateRef.current.dayEnded;
+    let lastWeather = stateRef.current.weather;
+    let lastActionSig = '';
+    let lastTicketsSig = '';
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTs) / 1000, 0.05);
+      lastTs = now;
+      clockRef.current += dt;
+
+      const loadedAssets = assetsRef.current;
+      const st = stateRef.current;
+      const mode = screenRef.current;
+      const currentModal = modalRef.current;
+
+      if (loadedAssets) {
+        let activeAction: ContextAction | null = null;
+
+        if (mode === 'playing') {
+          if (!st.dayEnded && currentModal === 'none') {
+            const held = keysHeldRef.current;
+            const touch = touchHeldRef.current;
+            const moveRes = stepPlayerMovement(
+              st.player,
+              {
+                up: held.has('KeyW') || held.has('ArrowUp'),
+                down: held.has('KeyS') || held.has('ArrowDown'),
+                left: held.has('KeyA') || held.has('ArrowLeft'),
+                right: held.has('KeyD') || held.has('ArrowRight'),
+                sprint: held.has('ShiftLeft') || held.has('ShiftRight') || touch.sprint,
+                joyX: touch.joyX,
+                joyY: touch.joyY,
+              },
+              dt
+            );
+            if (moveRes.footstepTriggered) {
+              soundEngine.playSfx('footstep', 0.08, 0.45);
+            }
+
+            const events = stepTycoonSimulation(st, dt);
+            if (events.length > 0) {
+              dispatchEvents(events);
+            }
+
+            if (st.weather !== lastWeather) {
+              lastWeather = st.weather;
+              soundEngine.setRainAmbience(st.weather === 'rain');
+            }
+
+            if (st.dayEnded && !lastDayEnded) {
+              lastDayEnded = true;
+              persistNow();
+              syncHud();
+            } else if (!st.dayEnded) {
+              lastDayEnded = false;
+            }
+          } else {
+            st.player.moving = false;
+            st.player.animTime += dt;
+          }
+
+          fxPoolRef.current.update(dt);
+
+          cameraRef.current.x += (st.player.x - cameraRef.current.x) * Math.min(1, dt * 8);
+          cameraRef.current.y += (st.player.y - cameraRef.current.y) * Math.min(1, dt * 8);
+
+          activeAction = detectContextAction(st);
+          const tickets = getActiveOrderTickets(st);
+          const actionSig = activeAction
+            ? `${activeAction.kind}:${activeAction.label}:${activeAction.targetId ?? ''}`
+            : '';
+          const ticketsSig = tickets
+            .map((t) => `${t.customerId}:${t.mood}`)
+            .join('|');
+
+          hudAccumulator += dt;
+          if (
+            actionSig !== lastActionSig ||
+            ticketsSig !== lastTicketsSig ||
+            hudAccumulator >= 0.14
+          ) {
+            lastActionSig = actionSig;
+            lastTicketsSig = ticketsSig;
+            hudAccumulator = 0;
+            syncHud();
+          }
+        }
+
+        const canvas = canvasRef.current;
+        const shouldRender = mode === 'title' || (currentModal === 'none' && !st.dayEnded);
+        if (canvas && shouldRender) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const { width, height } = viewSizeRef.current;
+            renderTycoonFrame(ctx, {
+              assets: loadedAssets,
+              state: st,
+              camera: cameraRef.current,
+              viewW: width,
+              viewH: height,
+              clock: clockRef.current,
+              fxPool: fxPoolRef.current,
+              activeAction,
+              isTitleDemo: mode === 'title',
+            });
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [dispatchEvents, persistNow, syncHud]);
+
+  const tickets = screen === 'playing' ? getActiveOrderTickets(state) : [];
+  const activeAction = screen === 'playing' ? detectContextAction(state) : null;
+  const modalOpen = modal !== 'none' || state.dayEnded;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#0d1321] text-slate-50">
-      {/* Open-World Pixel Canvas */}
-      <OpenWorldCanvas
-        playerName={save.playerName}
-        leadSpeciesId={leadSpecies.id}
-        leadIsShiny={Boolean(leadPokemon?.isShiny)}
-        wildSpawns={activeWildSpawns}
-        chests={activeChests}
-        coopMembers={coopRoom?.members ?? []}
-        localPlayerId={save.playerId}
-        localEmote={localEmote}
-        compassTarget={compassTarget}
-        paused={paused || Boolean(activeModal) || Boolean(activeBattle)}
-        onMoveBroadcast={(x, y, dir) => {
-          if (coopConnected) sendCoopWs({ type: 'coop:move', x, y, dir });
-        }}
-        onZoneChange={(zone) => setCurrentZone(zone)}
-        onEngageWild={handleEngageWild}
-        onCollectChest={handleCollectChest}
-        onEnterBuilding={handleEnterBuilding}
-      />
+    <ErrorBoundary>
+      <main
+        ref={containerRef}
+        className="relative w-screen h-[100dvh] overflow-hidden bg-[#1b1411] select-none"
+      >
+        <canvas
+          ref={canvasRef}
+          tabIndex={0}
+          data-testid="game-canvas"
+          aria-label="Game nông trại và mở quán ăn Bếp Quê Mùa Vụ"
+          className="pixel-canvas block w-full h-full outline-none"
+        />
 
-      {/* Compact Top Perimeter HUD */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 p-2.5 sm:p-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-xl border-2 border-slate-700 bg-[#0d1321]/92 px-3 py-2 shadow-lg">
-            <div>
-              <div className="font-display text-sm font-bold text-white">
-                {leadPokemon?.isShiny ? '★ ' : ''}{leadSpecies.name}
-              </div>
-              <div className="font-mono-num text-[11px] text-emerald-300">
-                HP {leadPokemon?.hp ?? 0}/{leadPokemon?.maxHp ?? 0} · Lv.{leadPokemon?.level ?? 1}
-              </div>
-            </div>
-            <div className="hidden h-6 w-px bg-slate-700 sm:block" />
-            <div className="font-mono-num text-xs font-bold text-amber-300">
-              {save.gold} Vàng · {save.tickets} Vé
-            </div>
-            <div className="hidden h-6 w-px bg-slate-700 sm:block" />
-            <div data-testid="zone-banner" className="text-xs font-bold" style={{ color: currentZone.accent }}>
-              {currentZone.name}
-            </div>
-            {coopRoom && (
+        {/* Màn hình tải sprite sheet */}
+        {!assets && (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#23150c] text-[#f6e8cb] px-6 text-center">
+            <h1
+              className="text-2xl sm:text-3xl font-bold mb-3"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Bếp Quê Mùa Vụ
+            </h1>
+            {loadError ? (
+              <p className="text-sm text-[#fca5a5]">{loadError}</p>
+            ) : (
               <>
-                <div className="hidden h-6 w-px bg-slate-700 sm:block" />
-                <div className="font-mono-num text-xs font-bold text-sky-300">
-                  {coopRoom.code === 'GLOBAL' ? `Chung (${coopRoom.members.length}P)` : `Co-op ${coopRoom.code} (${coopRoom.members.length}/4)`}
+                <div className="w-64 h-3 rounded-full bg-[#3e281a] border border-[#8a5b32] overflow-hidden mb-2">
+                  <div
+                    className="h-full bg-[#e3862f] transition-all duration-150"
+                    style={{
+                      width: `${Math.round((loadProgress.loaded / Math.max(1, loadProgress.total)) * 100)}%`,
+                    }}
+                  />
                 </div>
+                <p className="text-xs text-[#d6be9c] tabular-nums">
+                  Đang chuẩn bị nông trại &amp; bếp quán ({loadProgress.loaded}/{loadProgress.total})...
+                </p>
               </>
             )}
           </div>
+        )}
 
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-              className="poke-btn min-h-[42px] rounded-xl border-2 border-slate-600 bg-[#0d1321]/92 px-3 text-xs font-bold text-slate-200 whitespace-nowrap"
-            >
-              {muted ? 'Âm: Tắt' : 'Âm: Bật'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaused((p) => !p)}
-              aria-label="Tạm dừng"
-              className="poke-btn min-h-[42px] rounded-xl border-2 border-slate-600 bg-[#0d1321]/92 px-3 text-xs font-bold text-slate-200"
-            >
-              Menu
-            </button>
-          </div>
-        </div>
+        {/* Màn hình Title Screen */}
+        {assets && screen === 'title' && (
+          <TitleScreen
+            hasSave={hasSave}
+            muted={muted}
+            onNewGame={startFreshGame}
+            onContinueGame={handleContinueGame}
+            onToggleAudio={handleToggleAudio}
+          />
+        )}
 
-        {/* Global Rare Pokémon Alert Broadcast Banner */}
-        {latestRareAlert && (
+        {/* HUD chơi game tối ưu Mobile Portrait */}
+        {assets && screen === 'playing' && (
+          <TycoonHud
+            assets={assets}
+            state={state}
+            tickets={tickets}
+            activeAction={activeAction}
+            cookingJob={state.cookingJob}
+            muted={muted}
+            modalOpen={modalOpen}
+            onPrimaryAction={handlePrimaryAction}
+            onJoystickMove={handleJoystickMove}
+            onTouchSprint={handleTouchSprint}
+            onOpenShop={() => {
+              soundEngine.playSfx('ui_click');
+              setModal('shop');
+            }}
+            onOpenSettings={() => {
+              soundEngine.playSfx('ui_click');
+              setModal('settings');
+            }}
+            onToggleAudio={handleToggleAudio}
+            onToggleWeather={handleToggleWeather}
+          />
+        )}
+
+        {/* Thông báo ngắn không che HUD trên/dưới */}
+        {toastMsg && screen === 'playing' && !state.dayEnded && (
           <div
-            data-testid="rare-alert-banner"
-            className="pointer-events-auto flex max-w-[calc(100%-96px)] items-center justify-between gap-2 rounded-xl border border-amber-400/80 bg-[#1a1205]/92 px-2.5 py-1.5 shadow-lg sm:max-w-md sm:px-3"
+            role="status"
+            className="fixed bottom-[148px] sm:bottom-[132px] left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-lg bg-[#fbf0d7] border-2 border-[#6e4220] shadow-[0_3px_0_#3f230e] text-[#41230f] text-xs sm:text-sm font-extrabold max-w-[90vw] truncate pointer-events-none"
           >
-            <div className="min-w-0 text-xs">
-              <span className="font-bold text-amber-300">★ HIẾM: {latestRareAlert.speciesName}</span>{' '}
-              <span className="text-slate-200">
-                tại <strong className="text-white">{latestRareAlert.zoneName}</strong> ({latestRareAlert.directionHint})
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                walkSeqRef.current += 1;
-                setCompassTarget({
-                  x: latestRareAlert.x,
-                  y: latestRareAlert.y,
-                  label: latestRareAlert.speciesName,
-                  autoWalkSeq: walkSeqRef.current,
-                });
-                showToast(`Đang dẫn đường tới ${latestRareAlert.speciesName} ở ${latestRareAlert.zoneName}!`);
-              }}
-              className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 whitespace-nowrap"
-            >
-              Định Vị
-            </button>
+            {toastMsg}
           </div>
         )}
 
-        {worldToast && (
-          <div className="pointer-events-none self-start rounded-xl border border-emerald-400/70 bg-emerald-950/90 px-3 py-1.5 text-xs font-bold text-emerald-200 shadow-lg">
-            {worldToast}
-          </div>
+        {/* Modal Chọn hạt giống */}
+        {assets && screen === 'playing' && modal === 'seed' && (
+          <SeedPickerModal
+            assets={assets}
+            state={state}
+            onSelectSeed={handleSelectSeed}
+            onQuickBuySeed={handleQuickBuySeed}
+            onClose={() => {
+              soundEngine.playSfx('ui_click');
+              setModal('none');
+              setSeedPlotId(null);
+            }}
+          />
         )}
-      </div>
 
-      {/* Quick Emote Strip (Shared World Map Fun) */}
-      <div className="fixed bottom-20 right-3 z-20 flex gap-1 rounded-xl border border-slate-700/80 bg-[#0d1321]/85 p-1 sm:bottom-20 sm:right-6">
-        {['👋', '⚡', '🔥', '❤️', '🆘'].map((em) => (
-          <button
-            key={em}
-            type="button"
-            onClick={() => handleSendEmote(em)}
-            aria-label={`Biểu cảm ${em}`}
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800/80 text-sm hover:bg-slate-700"
-          >
-            {em}
-          </button>
-        ))}
-      </div>
+        {/* Modal Bảng nấu ăn 18 món */}
+        {assets && screen === 'playing' && modal === 'cook' && (
+          <CookingModal
+            assets={assets}
+            state={state}
+            onCook={handleCookDish}
+            onClose={() => {
+              soundEngine.playSfx('ui_click');
+              setModal('none');
+            }}
+          />
+        )}
 
-      {/* Bottom Mobile-First Quick Action Dock (Thumb Ergonomic Bar) */}
-      <nav
-        aria-label="Thanh chức năng nhanh"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t-2 border-slate-700 bg-[#0d1321]/95 px-2 py-1.5 sm:mx-auto sm:bottom-3 sm:max-w-xl sm:rounded-2xl sm:border-2"
-      >
-        <button
-          type="button"
-          onClick={() => setActiveModal('party')}
-          className="min-h-[46px] rounded-xl bg-slate-800/90 px-1 text-[11px] font-bold text-emerald-300"
-        >
-          Đội Hình
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveModal('nurse')}
-          className="min-h-[46px] rounded-xl bg-slate-800/90 px-1 text-[11px] font-bold text-rose-300"
-        >
-          Y Tá Joy
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveModal('shop')}
-          className="min-h-[46px] rounded-xl bg-slate-800/90 px-1 text-[11px] font-bold text-sky-300"
-        >
-          Shop
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveModal('gacha')}
-          className="min-h-[46px] rounded-xl bg-slate-800/90 px-1 text-[11px] font-bold text-amber-300"
-        >
-          Gacha/NV
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveModal('coop')}
-          className="min-h-[46px] rounded-xl bg-slate-800/90 px-1 text-[11px] font-bold text-purple-300"
-        >
-          Ải/Co-op
-        </button>
-      </nav>
+        {/* Modal Cửa hàng */}
+        {assets && screen === 'playing' && modal === 'shop' && (
+          <ShopModal
+            assets={assets}
+            state={state}
+            onBuySeed={handleBuySeed}
+            onBuyFertilizer={handleBuyFertilizer}
+            onUnlockRecipe={handleUnlockRecipe}
+            onBuyUpgrade={handleBuyUpgrade}
+            onClose={() => {
+              soundEngine.playSfx('ui_click');
+              setModal('none');
+            }}
+          />
+        )}
 
-      {/* Modals */}
-      {activeBattle && (
-        <BattleModal
-          config={activeBattle}
-          save={save}
-          onUpdateSave={(updater) => setSave((prev) => updater(prev))}
-          onWildResolved={(spawnUid) => {
-            setLocalWildSpawns((prev) => prev.filter((s) => s.uid !== spawnUid));
-            setLocalRareAlerts((prev) => prev.filter((a) => a.spawnUid !== spawnUid));
-            if (compassTarget) setCompassTarget(null);
-            if (coopConnected) sendCoopWs({ type: 'coop:claim_spawn', spawnUid });
-          }}
-          onClose={() => setActiveBattle(null)}
-          onGoNurseHouse={() => setActiveModal('nurse')}
-        />
-      )}
+        {/* Modal Cài đặt */}
+        {assets && screen === 'playing' && modal === 'settings' && (
+          <SettingsModal
+            muted={muted}
+            weather={state.weather}
+            onToggleAudio={handleToggleAudio}
+            onToggleWeather={handleToggleWeather}
+            onEndDayNow={handleEndDayNow}
+            onSaveNow={() => {
+              soundEngine.playSfx('ui_click');
+              const ok = persistNow();
+              showToast(ok ? 'Đã lưu tiến trình vào trình duyệt!' : 'Không thể lưu tiến trình.');
+              setModal('none');
+            }}
+            onReturnTitle={() => {
+              soundEngine.playSfx('ui_click');
+              persistNow();
+              setModal('none');
+              setSeedPlotId(null);
+              setScreen('title');
+            }}
+            onClose={() => {
+              soundEngine.playSfx('ui_click');
+              setModal('none');
+            }}
+          />
+        )}
 
-      {activeModal === 'nurse' && (
-        <NurseHouseModal
-          save={save}
-          onHealAll={() => setSave((prev) => healPartyAtNurseJoy(prev))}
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-
-      {activeModal === 'shop' && (
-        <ShopModal
-          save={save}
-          onBuyItem={(itemId, qty) => {
-            const r = buyShopItem(save, itemId, qty);
-            if (r.ok) setSave(r.nextSave);
-            return { ok: r.ok, message: r.message };
-          }}
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-
-      {activeModal === 'gacha' && (
-        <GachaQuestModal
-          save={save}
-          onSummon={(count) => {
-            const res = performGachaSummon(save, count);
-            if (res.ok) setSave(res.nextSave);
-            return res;
-          }}
-          onClaimQuest={(qid) => {
-            const res = claimQuestReward(save, qid);
-            if (res.ok) setSave(res.nextSave);
-            return res;
-          }}
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-
-      {activeModal === 'party' && (
-        <PartyPokedexModal
-          save={save}
-          onToggleParty={(uid) => setSave((prev) => togglePartyMember(prev, uid))}
-          onLevelUp={(uid, useCandy) => {
-            const r = levelUpPokemon(save, uid, useCandy);
-            if (r.ok) setSave(r.nextSave);
-            return { ok: r.ok, message: r.message };
-          }}
-          onEvolve={(uid) => {
-            const r = evolvePokemon(save, uid);
-            if (r.ok) setSave(r.nextSave);
-            return { ok: r.ok, message: r.message };
-          }}
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-
-      {(activeModal === 'stages' ||
-        activeModal === 'bosses' ||
-        activeModal === 'coop' ||
-        activeModal === 'arena') && (
-        <StageBossCoopModal
-          initialTab={activeModal}
-          save={save}
-          coopRoom={coopRoom}
-          coopConnected={coopConnected}
-          onJoinCoop={joinCoopRoom}
-          onLeaveCoop={leaveCoopRoom}
-          onSendCoopWs={sendCoopWs}
-          onStartSoloStage={(stageId) => setActiveBattle({ kind: 'stage', stageId })}
-          onStartSoloBoss={(bossId) => setActiveBattle({ kind: 'boss', bossId })}
-          onStartArenaAi={(challengerIdx) => setActiveBattle({ kind: 'arena_ai', challengerIdx })}
-          onClaimCoopVictory={(gold, tickets, isBoss) =>
-            setSave((prev) => ({
-              ...prev,
-              gold: prev.gold + gold,
-              tickets: prev.tickets + tickets,
-              stats: {
-                ...prev.stats,
-                bossKills: prev.stats.bossKills + (isBoss ? 1 : 0),
-                stagesCleared: prev.stats.stagesCleared + (isBoss ? 0 : 1),
-              },
-            }))
-          }
-          onConsumeSaveItem={(itemId: ItemId) =>
-            setSave((prev) => ({
-              ...prev,
-              bag: { ...prev.bag, [itemId]: Math.max(0, (prev.bag[itemId] ?? 0) - 1) },
-            }))
-          }
-          onClose={() => setActiveModal(null)}
-        />
-      )}
-
-      {/* Pause Modal */}
-      {paused && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#080c17]/88 p-4">
-          <div className="poke-panel w-full max-w-sm rounded-2xl p-5 text-center">
-            <h2 className="font-display text-2xl font-bold text-amber-300">Tạm Dừng</h2>
-            <p className="mt-1 text-xs text-slate-300">
-              Khu vực hiện tại: <strong className="text-white">{currentZone.name}</strong> · Tiến trình tự động lưu.
-            </p>
-            <div className="mt-5 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPaused(false)}
-                className="poke-btn min-h-[46px] rounded-xl border-2 border-emerald-200 bg-emerald-500 font-display text-sm font-bold text-slate-950"
-              >
-                Tiếp Tục Chơi
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaused(false);
-                  setScreen('title');
-                }}
-                className="poke-btn min-h-[46px] rounded-xl border border-slate-600 bg-slate-800 font-display text-sm font-bold text-slate-200"
-              >
-                Về Màn Hình Chính
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+        {/* Bảng Tổng kết cuối ngày */}
+        {assets && screen === 'playing' && state.dayEnded && (
+          <DaySummaryModal
+            assets={assets}
+            state={state}
+            onNextDay={handleNextDay}
+          />
+        )}
+      </main>
+    </ErrorBoundary>
   );
 }
+
+export default App;
